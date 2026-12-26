@@ -2,6 +2,7 @@
 set -uo pipefail
 APP=com.hydra.firewall
 PROBE=com.hydra.probe
+TILE=$APP/$APP.vpn.HydraTileService
 OUT=emulator-out
 mkdir -p "$OUT"
 FAILED=0
@@ -34,14 +35,20 @@ set_rule() {  # true|false : writes the probe app rule while Hydra is stopped
     || die "could not write rules"
 }
 
+# The Quick Settings tile calls VpnService.prepare() like a real user start; a plain
+# service start does not, and establish() then returns null.
 start_vpn() {
-  adb shell am start-foreground-service -n $APP/.vpn.FirewallVpnService -a $APP.action.START >/dev/null
+  adb shell cmd statusbar expand-settings; sleep 2
+  adb shell cmd statusbar click-tile $TILE; sleep 1
+  adb shell cmd statusbar collapse
   for _ in $(seq 1 20); do
     adb shell ip link show tun0 >/dev/null 2>&1 && { sleep 3; return 0; }
     sleep 1
   done
   return 1
 }
+
+no_crash() { adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q "Process: $APP" && echo FAIL || echo OK; }
 
 adb root >/dev/null; adb wait-for-device
 adb install -r app/build/outputs/apk/debug/app-debug.apk || die "Hydra install failed"
@@ -59,15 +66,24 @@ sleep 5
 adb shell pidof $APP >/dev/null && R=OK || R=FAIL
 check "app starts without crashing" OK "$R"
 
+# Regression: starting without VPN consent must fail cleanly, not crash.
+adb shell am start-foreground-service -n $APP/.vpn.FirewallVpnService -a $APP.action.START >/dev/null
+sleep 15
+check "start without VPN consent does not crash" OK "$(no_crash)"
+
 adb shell appops set $APP ACTIVATE_VPN allow
+adb shell cmd statusbar add-tile $TILE
 
 set_rule true
 start_vpn && R=OK || R=FAIL
 check "VPN interface comes up" OK "$R"
+[ "$R" = OK ] || die "VPN is down, the allow/block checks would be meaningless"
 check "allowed app connects" OK "$(probe)"
 
 set_rule false
 start_vpn || die "VPN did not restart"
 check "blocked app cannot connect" FAIL "$(probe)"
+
+check "no Hydra crash during the run" OK "$(no_crash)"
 
 finish $FAILED

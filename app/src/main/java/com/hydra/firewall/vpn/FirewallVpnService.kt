@@ -294,6 +294,10 @@ class FirewallVpnService : VpnService() {
 
     private fun startVpn() {
         if (!running.compareAndSet(false, true)) return
+        // startForegroundService() requires startForeground() even if establish() fails below;
+        // otherwise Android kills the process (ForegroundServiceDidNotStartInTimeException).
+        runCatching { startForegroundWithNotification() }
+            .onFailure { Log.w(TAG, "startForeground rejected before establish()", it) }
         val vpnDnsServers = runCatching { discoverPhysicalDnsServers() }
             .getOrDefault(listOf("1.1.1.1", "8.8.8.8"))
         ruleEngine.setConfiguredVpnDnsServers(vpnDnsServers)
