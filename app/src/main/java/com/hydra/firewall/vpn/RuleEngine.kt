@@ -142,6 +142,7 @@ class RuleEngine(private val store: RuleStore, context: Context) {
         destination: InetAddress? = null,
         flowId: String? = null
     ): Evaluation {
+        unidentifiedIpException(uid, destination, network)?.let { return it }
         precheckEvaluation(uid)?.let { return it }
         if (destination != null) {
             val host = destination.hostAddress?.substringBefore('%').orEmpty()
@@ -198,6 +199,7 @@ class RuleEngine(private val store: RuleStore, context: Context) {
         flowId: String? = null
     ): Evaluation {
         // Security prechecks run before all optional app rules.
+        unidentifiedIpException(uid, destination, network)?.let { return it }
         precheckEvaluation(uid)?.let { return it }
 
         if (isScheduleBlocked(uid)) {
@@ -263,6 +265,23 @@ class RuleEngine(private val store: RuleStore, context: Context) {
         return if (exactEndpointAllowed) {
             Evaluation(Decision.ALLOW, "USER_CONNECTION_EXCEPTION", "$protocol $endpointHost:$port (UID $uid)")
         } else appEvaluation
+    }
+
+    /**
+     * "Allow IP" on an unidentified flow is stored for INVALID_UID, so it must be
+     * honoured before the precheck rejects that UID. Global block, user IP blocks
+     * and threat matches still win.
+     */
+    private fun unidentifiedIpException(uid: Int, destination: InetAddress?, network: NetworkKind): Evaluation? {
+        if (uid != Process.INVALID_UID || store.globalBlockAll) return null
+        val host = destination?.hostAddress?.substringBefore('%').orEmpty()
+        if (host.isBlank() || !ipBlockStore.isAllowedForUid(uid, host)) return null
+        if (ipBlockStore.isBlocked(host)) return null
+        if (isThreatProtectionEnabled(uid) && ThreatSignatureStore.matchIp(appContext, host) != null) return null
+        DiagnosticLogger.logServiceEvent(
+            "APP_POLICY_DECISION uid=$uid decision=ALLOW reason=USER_IP_EXCEPTION destination=$host network=${network.displayName}"
+        )
+        return Evaluation(Decision.ALLOW, "USER_IP_EXCEPTION", host)
     }
 
     private fun precheckEvaluation(uid: Int): Evaluation? {

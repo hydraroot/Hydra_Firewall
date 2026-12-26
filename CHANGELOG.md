@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.9.1] - 2026-12-26
+
+### Fixed
+- 'Allow IP' on an unidentified app now takes effect for UDP/DNS traffic.
+
 ## [3.9.0] - 2026-11-27
 
 ### Build
