@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.9.2] - 2026-12-26
+
+### Fixed
+- Hydra no longer crashes when the VPN cannot be established.
+
+### Tests
+- Emulator smoke tests: VPN start, allow and block.
+
 ## [3.9.1] - 2026-12-26
 
 ### Fixed
