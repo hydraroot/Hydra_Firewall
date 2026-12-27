@@ -214,6 +214,12 @@ object DomainBlockStore {
         loadBundledAsset()
     }
 
+    // The Android build unpacks .gz assets and drops the extension, so the APK
+    // normally holds "blocklist.txt"; keep the compressed name as a fallback.
+    private fun openBundledList(context: Context): java.io.InputStream =
+        runCatching { context.assets.open(ASSET_LIST.removeSuffix(".gz")) }
+            .getOrElse { GZIPInputStream(context.assets.open(ASSET_LIST)) }
+
     private fun loadBundledAsset() {
         val context = ctxOrNull() ?: return
         val prefs = prefsOrNull ?: return
@@ -222,7 +228,7 @@ object DomainBlockStore {
             val date = Regex("\"listDate\"\\s*:\\s*\"([^\"]+)\"").find(metaJson)?.groupValues?.get(1) ?: ""
             val set = HashSet<String>(120_000)
             var count = 0
-            GZIPInputStream(context.assets.open(ASSET_LIST)).bufferedReader().useLines { lines ->
+            openBundledList(context).bufferedReader().useLines { lines ->
                 for (line in lines) {
                     val d = line.trim()
                     if (d.isEmpty()) continue
