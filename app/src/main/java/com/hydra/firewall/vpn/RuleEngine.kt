@@ -57,9 +57,10 @@ class RuleEngine(private val store: RuleStore, context: Context) {
         return false
     }
 
+    // Allowing an app grants connectivity only. Skipping filters requires an explicit
+    // choice: Essential mode or a custom protection profile.
     fun shouldBypassOptionalDomainFilter(uid: Int, packageName: String? = null): Boolean =
         (customProtectionForUid(uid, packageName)?.adTrackerBlocklist == false) ||
-            isFullConnectivityAllowed(uid, currentNetwork) ||
             isUserEssential(uid)
 
     /** User-selected Essential mode is stronger than the normal per-app policy.
@@ -77,13 +78,11 @@ class RuleEngine(private val store: RuleStore, context: Context) {
     }
 
     /**
-     * Fully allowed apps keep the firewall/Threat-Intel layer, but optional
-     * compatibility filters must not break their connectivity. This includes
-     * Hydra Secure DNS interception, normal ad/tracker blocklists.
+     * Encrypted DNS is skipped only by a custom profile or a known compatibility
+     * exception; allowing an app is not enough.
      */
     fun shouldBypassSecureDns(uid: Int, packageName: String?): Boolean =
         (customProtectionForUid(uid, packageName)?.secureDns == false) ||
-            isFullConnectivityAllowed(uid, currentNetwork) ||
             isProtectedCompatibility(uid, packageName)
 
     fun isTlsSniProtectionEnabled(uid: Int, packageName: String? = null): Boolean =

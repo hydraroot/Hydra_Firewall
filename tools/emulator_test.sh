@@ -92,21 +92,12 @@ check "blocked app cannot connect" FAIL "$(probe)"
 
 check "blocked app gets no DNS answer" NORESPONSE "$(probe $AD)"
 
-# App without an explicit rule: allowed by default, so the blocklist applies to it.
-set_rule none
-start_vpn || die "VPN did not restart"
-sleep 10  # the blocklist loads in the background
-check "default app resolves a normal domain" RESOLVED "$(probe $GOOD)"
-check "default app: ad domain is blocked" BLOCKED "$(probe $AD)"
-
-# Explicitly allowed app: known issue, it currently skips the blocklist.
+# Allowed app: gets connectivity, but the blocklist still applies.
 set_rule true
 start_vpn || die "VPN did not restart"
-sleep 10
+sleep 10  # the blocklist loads in the background
 check "allowed app resolves a normal domain" RESOLVED "$(probe $GOOD)"
-R=$(probe $AD)
-if [ "$R" = BLOCKED ]; then report "PASS  allowed app: ad domain is blocked"
-else report "KNOWN allowed app: ad domain is NOT blocked (got $R)"; fi
+check "allowed app: ad domain is blocked" BLOCKED "$(probe $AD)"
 
 check "no Hydra crash during the run" OK "$(no_crash)"
 
