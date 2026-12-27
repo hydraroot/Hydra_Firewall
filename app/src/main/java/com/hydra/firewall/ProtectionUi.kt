@@ -178,7 +178,8 @@ internal fun ProtectionTabContent(
     onUpdateBlocklist: () -> Unit,
     onKillSwitch: () -> Unit,
     onOpenSecurity: () -> Unit = {},
-    onOpenConnections: () -> Unit = {}
+    onOpenConnections: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     Column(
         Modifier
@@ -187,7 +188,18 @@ internal fun ProtectionTabContent(
             .verticalScroll(rememberScrollState())
     ) {
         Spacer(Modifier.height(6.dp))
-        HomeStatusRow(language.isEnglish(), isOn, network, roaming, onToggleVpn)
+        HomeHero(language.isEnglish(), protection, isOn, network, roaming, onToggleVpn)
+        HomeFixCards(language.isEnglish(), protection, onKillSwitch, onOpenSettings, onOpenSecurity)
+        Spacer(Modifier.height(8.dp))
+        HomeLinkCard(
+            if (language.isEnglish()) "Blocked today: $blockAdsBlockedToday" else "Bloqueados hoy: $blockAdsBlockedToday",
+            if (language.isEnglish()) "See activity" else "Ver actividad", onOpenConnections
+        )
+        Spacer(Modifier.height(8.dp))
+        HomeLinkCard(
+            if (language.isEnglish()) "Active exceptions" else "Excepciones activas",
+            if (language.isEnglish()) "What relaxes your protection" else "Lo que afloja tu protección", onOpenSecurity
+        )
         Spacer(Modifier.height(10.dp))
         var showAssistant by remember { mutableStateOf(false) }
         HomeHealthCard(context, language.isEnglish(), isOn, blockAdsBlockedToday) { showAssistant = true }

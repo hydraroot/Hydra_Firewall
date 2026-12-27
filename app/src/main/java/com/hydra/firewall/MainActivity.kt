@@ -639,7 +639,8 @@ fun FirewallScreen(
                             },
                             onKillSwitch = onKillSwitch,
                             onOpenSecurity = { selectedTab = MainTab.SECURITY },
-                            onOpenConnections = { selectedTab = MainTab.CONNECTIONS }
+                            onOpenConnections = { selectedTab = MainTab.CONNECTIONS },
+                            onOpenSettings = { selectedTab = MainTab.SETTINGS }
                         )
                     }
                     MainTab.RULES -> {
@@ -1065,7 +1066,7 @@ fun FirewallScreen(
                                     items(groups, key = { "${it.last.id}:${it.count}:$currentIpVersion" }) { g ->
                                         val host = extractHost(g.last.destination)
                                         val groupedDomain = DomainResolver.cached(host)
-                                        val groupedApp = com.hydra.firewall.vpn.AppNames.label(g.last.uid, g.last.packageName)
+                                        val groupedApp = friendlyApp(g.last.uid, g.last.packageName, language.isEnglish())
                                         val en = language.isEnglish()
                                         val ruleVersionNow = ruleVersion // re-read when a rule changes so this card updates
                                         val ruleNow = remember(ruleVersionNow) { ruleStore.getRule(g.detailRecord.uid) }
@@ -1088,7 +1089,7 @@ fun FirewallScreen(
                                                     Spacer(Modifier.width(10.dp))
                                                     Column(Modifier.weight(1f)) {
                                                         Text(groupedApp, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                                        Text(groupedDomain ?: g.last.destination, fontFamily = FontFamily.Monospace, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                        Text(friendlyDestination(groupedDomain, g.last.destination, language.isEnglish()), fontFamily = FontFamily.Monospace, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                     }
                                                     Spacer(Modifier.width(8.dp))
                                                     ConnStatusBadge(allowed = g.blocked == 0, english = en, repeat = g.blocked)
@@ -1210,7 +1211,7 @@ fun FirewallScreen(
                                             Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(18.dp))
                                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)).padding(12.dp)
                                         ) {
-                                            Text("${item.time}  ${com.hydra.firewall.vpn.AppNames.label(item.uid, item.packageName)}", style = MaterialTheme.typography.titleSmall)
+                                            Text("${item.time}  ${friendlyApp(item.uid, item.packageName, language.isEnglish())}", style = MaterialTheme.typography.titleSmall)
                                             Text("${item.protocol} • ${item.network.displayName} • ${if (item.allowed) tr(context,"allow") else tr(context,"block")}", style = MaterialTheme.typography.bodySmall)
                                             Text("${item.source} → ${item.destination}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                                             Text("Dominio: ${domain ?: tr(context,"domain_unavailable")}", style = MaterialTheme.typography.bodySmall)
@@ -1829,7 +1830,16 @@ fun FirewallScreen(
                         }
                     }
                     MainTab.SECURITY -> {
-                        SecurityCenterTab(context, language, advancedMode) { advancedMode = true; settingsStore.advancedMode = true }
+                        Column(Modifier.fillMaxSize()) {
+                            SecurityExceptionsCard(context, language.isEnglish(), ipVersion + advancedVersion + ruleVersion) {
+                                ipVersion++
+                                advancedVersion++
+                                notifyRulesChanged(context)
+                            }
+                            Box(Modifier.weight(1f)) {
+                                SecurityCenterTab(context, language, advancedMode) { advancedMode = true; settingsStore.advancedMode = true }
+                            }
+                        }
                     }
                     MainTab.HELP -> {
                         HelpScreen(context, language)
@@ -1928,18 +1938,6 @@ fun FirewallScreen(
                                         }
                                     }
                                 }
-                            }
-                            SettingsBlockTitle(if (language.isEnglish()) "Active exceptions" else "Excepciones activas")
-                            ActiveExceptionsPanel(context, language.isEnglish(), ipVersion + advancedVersion + ruleVersion) {
-                                ipVersion++
-                                advancedVersion++
-                                notifyRulesChanged(context)
-                            }
-                            SettingsBlockTitle(if (language.isEnglish()) "Connection exceptions" else "Excepciones de conexiones")
-                            ConnectionExceptionsPanel(context, language.isEnglish(), ipVersion + advancedVersion + ruleVersion) {
-                                ipVersion++
-                                advancedVersion++
-                                notifyRulesChanged(context)
                             }
                             SettingsBlockTitle(if (language.isEnglish()) "Data and backups" else "Copias y datos")
                             OutlinedButton(
