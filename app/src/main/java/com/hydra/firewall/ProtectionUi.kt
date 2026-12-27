@@ -404,6 +404,21 @@ internal fun ProtectionTabContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        protection.warnings.forEach { warning ->
+            val en = language.isEnglish()
+            Text(
+                "⚠ " + when (warning) {
+                    ProtectionStatus.Warning.NO_LOCKDOWN -> if (en) "Android's \"Block connections without VPN\" is off: traffic can leave if Hydra stops." else "\"Bloquear conexiones sin VPN\" está apagado en Android: si Hydra se detiene, el tráfico sale igual."
+                    ProtectionStatus.Warning.EXCLUDED_APPS -> if (en) "Some apps are outside the firewall." else "Hay apps fuera del firewall."
+                    ProtectionStatus.Warning.SECURE_DNS_OFF -> if (en) "Encrypted DNS is off." else "El DNS cifrado está apagado."
+                    ProtectionStatus.Warning.BLOCKLIST_OFF -> if (en) "Ad/tracker blocking is off." else "El bloqueo de anuncios y rastreadores está apagado."
+                    ProtectionStatus.Warning.THREATS_OFF -> if (en) "Threat blocking is off." else "El bloqueo de amenazas está apagado."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFD98E1F)
+            )
+        }
+
         if (protection.missing.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
             Text(

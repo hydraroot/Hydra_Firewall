@@ -44,6 +44,13 @@ class IpBlockStore(context: Context) {
         prefs.edit().putStringSet(KEY_ALLOWED_UID_IPS, current).commit()
     }
 
+    /** Allowed (uid, ip) pairs, for the active-exceptions screen. */
+    fun allowedEntries(): List<Pair<Int, String>> =
+        prefs.getStringSet(KEY_ALLOWED_UID_IPS, emptySet()).orEmpty().mapNotNull { entry ->
+            val uid = entry.substringBefore('|').toIntOrNull() ?: return@mapNotNull null
+            uid to entry.substringAfter('|')
+        }.sortedBy { it.second }
+
     fun removeAllowedForUid(uid: Int, host: String) {
         val normalized = normalize(host) ?: host.trim()
         val current = prefs.getStringSet(KEY_ALLOWED_UID_IPS, emptySet()).orEmpty().toMutableSet()

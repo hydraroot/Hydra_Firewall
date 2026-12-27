@@ -261,34 +261,11 @@ class Ipv6UdpForwardingEngine(
             // after the app-level permission is known.
             val queryName = preflightQueryName
             val threatMatch = preflightThreatMatch
-            val scopedDomainAllow = queryName != null && threatMatch == null &&
-                ConnectionExceptionStore.isDomainAllowed(service, dnsResolution.uid, queryName, dnsResolution.packageName)
-            val customDecision = when {
-                scopedDomainAllow -> CustomDomainRuleStore.Action.ALLOW
-                else -> queryName?.let { CustomDomainRuleStore.decision(service, it) }
-            }
-            val publicBlocklisted = customDecision == null &&
-                DomainBlockStore.enabled &&
-                DomainBlockStore.isBlocked(queryName ?: "")
-            val bypassPublicBlocklist = ruleEngine.shouldBypassOptionalDomainFilter(
-                dnsResolution.uid, dnsResolution.packageName
+            val domainDecision = DnsDomainDecision.evaluate(
+                service, ruleEngine, dnsResolution.uid, dnsResolution.packageName, queryName, threatMatch != null
             )
-            val customRuleBlocks = when (customDecision) {
-                CustomDomainRuleStore.Action.BLOCK -> true
-                CustomDomainRuleStore.Action.ALLOW -> false
-                null -> null
-            }
-            val domainBlocked = DomainEnforcementPolicy.shouldBlockDns(
-                threatMatched = threatMatch != null,
-                customRuleBlocks = customRuleBlocks,
-                publicBlocklisted = publicBlocklisted,
-                bypassOptionalBlocklist = bypassPublicBlocklist
-            )
-            if (queryName != null && publicBlocklisted && bypassPublicBlocklist && threatMatch == null) {
-                DiagnosticLogger.logServiceEvent(
-                    "DOMAIN COMPAT BYPASS DNS name=$queryName uid=${dnsResolution.uid} pkg=${dnsResolution.packageName ?: "unknown"} reason=ESSENTIAL"
-                )
-            }
+            val customDecision = domainDecision.customAction
+            val domainBlocked = domainDecision.blocked
             if (queryName != null && domainBlocked) {
                 val qtype = DnsBlockResponseBuilder.readQuestionType(payload)
                 val response = DnsBlockResponseBuilder.build(payload, qtype)

@@ -1,6 +1,7 @@
 package com.hydra.firewall.security
 
 import android.content.Context
+import com.hydra.firewall.vpn.AppCompatibilityPolicyStore
 import com.hydra.firewall.vpn.DomainBlockStore
 import com.hydra.firewall.vpn.FirewallVpnService
 import com.hydra.firewall.vpn.RuleStore
@@ -13,6 +14,8 @@ import com.hydra.firewall.vpn.RuleStore
 object ProtectionStatus {
     enum class Level { ACTIVE, PARTIAL, OFF }
 
+    enum class Warning { NO_LOCKDOWN, EXCLUDED_APPS, SECURE_DNS_OFF, BLOCKLIST_OFF, THREATS_OFF }
+
     data class Snapshot(
         val level: Level,
         val vpn: Boolean,
@@ -24,7 +27,8 @@ object ProtectionStatus {
         val blocklistEnabled: Boolean,
         val blocklistCount: Int,
         val blocklistSource: String,
-        val missing: List<String>
+        val missing: List<String>,
+        val warnings: List<Warning>
     )
 
     fun read(context: Context): Snapshot {
@@ -56,6 +60,15 @@ object ProtectionStatus {
             // build must not make a correctly configured firewall appear PARTIAL.
         }
 
+        val warnings = mutableListOf<Warning>().apply {
+            // null = unknown (VPN off or Android < 10): say nothing rather than guess.
+            if (vpn && FirewallVpnService.lockdownEnabled == false) add(Warning.NO_LOCKDOWN)
+            if (AppCompatibilityPolicyStore.excludedPackages().isNotEmpty()) add(Warning.EXCLUDED_APPS)
+            if (!secureDnsEnabled) add(Warning.SECURE_DNS_OFF)
+            if (!blocklistEnabled) add(Warning.BLOCKLIST_OFF)
+            if (!ThreatSignatureStore.isNetworkBlockEnabled(context)) add(Warning.THREATS_OFF)
+        }
+
         val level = when {
             !vpn -> Level.OFF
             vpn && dns && blocklist -> Level.ACTIVE
@@ -73,7 +86,8 @@ object ProtectionStatus {
             blocklistEnabled = blocklistEnabled,
             blocklistCount = if (DomainBlockStore.activeListUsable()) listInfo.domainCount else 0,
             blocklistSource = listInfo.source,
-            missing = missing
+            missing = missing,
+            warnings = warnings
         )
     }
 }

@@ -17,6 +17,8 @@ class AlertActionReceiver : BroadcastReceiver() {
                 NotificationHelper.notifyBlockUndo(context, a)
             }
             ACTION_UNDO -> {
+                // With the app lock on, undo must go through the app (PIN), never a broadcast.
+                if (isAppLockActive(context)) return
                 AlertStore.unblock(context, id, AlertStore.Status.PENDING)
                 notifyRulesChanged(context)
                 NotificationHelper.cancelBlockAlert(context, id)
@@ -29,6 +31,9 @@ class AlertActionReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        fun isAppLockActive(context: Context): Boolean =
+            LockStore(context).let { it.enabled && it.configured }
+
         const val ACTION_BLOCK = "com.hydra.firewall.action.ALERT_BLOCK"
         const val ACTION_UNDO = "com.hydra.firewall.action.ALERT_UNDO"
         const val ACTION_DISMISS = "com.hydra.firewall.action.ALERT_DISMISS"

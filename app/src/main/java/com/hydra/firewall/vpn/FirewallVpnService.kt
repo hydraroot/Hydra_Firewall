@@ -36,6 +36,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class FirewallVpnService : VpnService() {
     companion object {
+        /** Android's "block connections without VPN"; null while unknown. */
+        @Volatile var lockdownEnabled: Boolean? = null
+            private set
         private const val TAG = "FirewallVpnService"
         private const val CHANNEL_ID = "firewall_channel"
         private const val NOTIFICATION_ID = 1
@@ -185,7 +188,12 @@ class FirewallVpnService : VpnService() {
         if (::ipv6UdpEngine.isInitialized) ipv6UdpEngine.refreshPolicies()
     }
 
+    private fun refreshLockdownState() {
+        lockdownEnabled = if (android.os.Build.VERSION.SDK_INT >= 29) runCatching { isLockdownEnabled }.getOrNull() else null
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (running.get()) refreshLockdownState()
         return when (intent?.action) {
             ACTION_STOP -> {
                 setDesiredRunning(false)
@@ -374,6 +382,7 @@ class FirewallVpnService : VpnService() {
             stopSelf()
             return
         }
+        refreshLockdownState()
 
         try {
             val inPfd = ParcelFileDescriptor.dup(pfd.fileDescriptor)

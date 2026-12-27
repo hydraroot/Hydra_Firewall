@@ -1929,6 +1929,12 @@ fun FirewallScreen(
                                     }
                                 }
                             }
+                            SettingsBlockTitle(if (language.isEnglish()) "Active exceptions" else "Excepciones activas")
+                            ActiveExceptionsPanel(context, language.isEnglish(), ipVersion + advancedVersion + ruleVersion) {
+                                ipVersion++
+                                advancedVersion++
+                                notifyRulesChanged(context)
+                            }
                             SettingsBlockTitle(if (language.isEnglish()) "Connection exceptions" else "Excepciones de conexiones")
                             ConnectionExceptionsPanel(context, language.isEnglish(), ipVersion + advancedVersion + ruleVersion) {
                                 ipVersion++

@@ -146,6 +146,18 @@ object NotificationHelper {
 
     private fun blockAlertNotificationId(alertId: Long): Int = BLOCK_ALERT_NOTIFICATION_BASE_ID + (alertId % 900L).toInt()
 
+    private fun undoIntent(context: Context, alertId: Long): PendingIntent {
+        if (!AlertActionReceiver.isAppLockActive(context)) {
+            return alertActionIntent(context, AlertActionReceiver.ACTION_UNDO, alertId)
+        }
+        return PendingIntent.getActivity(
+            context,
+            BLOCK_ALERT_NOTIFICATION_BASE_ID,
+            Intent(context, com.hydra.firewall.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+        )
+    }
+
     private fun alertActionIntent(context: Context, action: String, alertId: Long): PendingIntent =
         PendingIntent.getBroadcast(
             context,
@@ -194,7 +206,7 @@ object NotificationHelper {
             .setTimeoutAfter(AlertStore.UNDO_WINDOW_MS)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .addAction(0, if (english) "Undo" else "Deshacer", alertActionIntent(context, AlertActionReceiver.ACTION_UNDO, alert.id))
+            .addAction(0, if (english) "Undo" else "Deshacer", undoIntent(context, alert.id))
             .build()
         runCatching { (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(blockAlertNotificationId(alert.id), n) }
     }

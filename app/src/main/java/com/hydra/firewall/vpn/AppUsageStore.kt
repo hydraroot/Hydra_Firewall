@@ -36,6 +36,8 @@ class EssentialAppsStore(private val context: Context) {
 
     fun isUserEssential(uid: Int): Boolean = uid in uids
 
+    fun userEssentialUids(): List<Int> = uids.toList().sorted()
+
     fun isAutoEssential(uid: Int): Boolean = SystemEssentialAppsDetector.isEssential(appContext, uid)
 
     fun setUserEssential(uid: Int, enabled: Boolean) {

@@ -241,6 +241,12 @@ class RuleStore(context: Context) {
             .apply()
     }
 
+    fun temporaryRuleUids(): List<Int> = prefs.all.keys
+        .filter { it.startsWith("uid_") && it.endsWith("_temp_expires") }
+        .mapNotNull { it.removePrefix("uid_").removeSuffix("_temp_expires").toIntOrNull() }
+        .filter { getTemporaryRule(it) != null }
+        .sorted()
+
     fun clearTemporaryRule(uid: Int) {
         prefs.edit()
             .remove("uid_${uid}_temp_wifi")
