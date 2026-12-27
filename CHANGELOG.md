@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.11.0] - 2026-12-27
+
+### Added
+- Warnings on the Protection tab when protection is incomplete.
+- Active exceptions screen.
+
+### Changed
+- With the app lock on, notification Undo opens Hydra instead of unblocking.
+- IPv4 and IPv6 share the DNS domain decision.
+
 ## [3.10.0] - 2026-12-27
 
 ### Changed
