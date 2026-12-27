@@ -39,12 +39,18 @@ set_rule() {  # true|false|none : writes the probe app rule while Hydra is stopp
 # The Quick Settings tile calls VpnService.prepare() like a real user start; a plain
 # service start does not, and establish() then returns null.
 start_vpn() {
-  adb shell cmd statusbar expand-settings; sleep 2
-  adb shell cmd statusbar click-tile $TILE; sleep 1
-  adb shell cmd statusbar collapse
-  for _ in $(seq 1 20); do
-    adb shell ip link show tun0 >/dev/null 2>&1 && { sleep 3; return 0; }
-    sleep 1
+  local attempt
+  # A click sent right after force-stop can be lost while SystemUI rebinds the tile,
+  # so retry. Without tun0 Hydra is not running, so another click starts it rather than pausing.
+  for attempt in 1 2 3; do
+    adb shell cmd statusbar expand-settings; sleep 4
+    adb shell cmd statusbar click-tile $TILE; sleep 2
+    adb shell cmd statusbar collapse
+    for _ in $(seq 1 20); do
+      adb shell ip link show tun0 >/dev/null 2>&1 && { sleep 3; return 0; }
+      sleep 1
+    done
+    echo "tile click $attempt did not start Hydra"
   done
   return 1
 }
