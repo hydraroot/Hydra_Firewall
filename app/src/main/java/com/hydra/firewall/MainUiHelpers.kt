@@ -124,9 +124,9 @@ internal fun describeAppPolicy(mode: AppCompatibilityMode, wifi: Boolean, mobile
         else
             "SIN FIREWALL: la app sale de HYDRA/VPN; HYDRA no filtra su tráfico y los controles Wi‑Fi/Móvil del firewall no aplican."
         AppCompatibilityMode.ESSENTIAL -> if (english)
-            "PERMISSIVE: the app remains inside HYDRA; Wi‑Fi=${if (wifi) "ON" else "OFF"}, Mobile=${if (mobile) "ON" else "OFF"}; compatibility layers are relaxed and strong security remains active."
+            "ESSENTIAL: the app remains inside HYDRA; Wi‑Fi=${if (wifi) "ON" else "OFF"}, Mobile=${if (mobile) "ON" else "OFF"}; compatibility layers are relaxed and strong security remains active."
         else
-            "PERMISIVO: la app permanece dentro de HYDRA; Wi‑Fi=${if (wifi) "ACTIVO" else "BLOQUEADO"}, Móvil=${if (mobile) "ACTIVO" else "BLOQUEADO"}; se relaja compatibilidad y se mantiene la seguridad fuerte."
+            "ESENCIAL: la app permanece dentro de HYDRA; Wi‑Fi=${if (wifi) "ACTIVO" else "BLOQUEADO"}, Móvil=${if (mobile) "ACTIVO" else "BLOQUEADO"}; se relaja compatibilidad y se mantiene la seguridad fuerte."
         AppCompatibilityMode.NORMAL -> when {
             wifi && mobile -> if (english)
                 "PERMITIR: Wi‑Fi and mobile are allowed through HYDRA; normal filtering and threat protection remain active."

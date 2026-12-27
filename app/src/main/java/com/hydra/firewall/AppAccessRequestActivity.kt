@@ -310,7 +310,7 @@ private fun AppAccessRequestScreen(
                         onClick = { onDecision(wifi, mobile, DecisionRequestManager.Persistence.ALWAYS) }
                     )
                     PromptAction(
-                        buttonText = if (english) "PERMISSIVE" else "PERMISIVO",
+                        buttonText = if (english) "ESSENTIAL" else "ESENCIAL",
                         description = if (english) "Goes through HYDRA with more compatibility." else "Pasa por HYDRA con más compatibilidad.",
                         modifier = Modifier.weight(1f),
                         onClick = { onDecision(wifi, mobile, DecisionRequestManager.Persistence.ESSENTIAL) }
@@ -409,8 +409,8 @@ private fun AppAccessRequestScreen(
                     Switch(checked = mobile, onCheckedChange = { mobile = it })
                 }
                 Text(
-                    if (english) "Wi‑Fi and Mobile apply to ALLOW and PERMISSIVE. BLOCK and NO FIREWALL ignore these switches."
-                    else "Wi‑Fi y Datos móviles se aplican a PERMITIR y PERMISIVO. BLOQUEAR y SIN FIREWALL ignoran estos controles.",
+                    if (english) "Wi‑Fi and Mobile apply to ALLOW and ESSENTIAL. BLOCK and NO FIREWALL ignore these switches."
+                    else "Wi‑Fi y Datos móviles se aplican a PERMITIR y ESENCIAL. BLOQUEAR y SIN FIREWALL ignoran estos controles.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

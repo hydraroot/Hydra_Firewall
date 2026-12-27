@@ -1,5 +1,7 @@
 package com.hydra.firewall
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import com.hydra.firewall.ui.theme.HydraCard
 import android.widget.ImageView
 import androidx.compose.foundation.background
@@ -280,6 +282,24 @@ internal fun HomeStatTile(modifier: Modifier, value: String, label: String) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Text(value, fontWeight = FontWeight.Bold, fontSize = 21.sp, maxLines = 1)
             Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        }
+    }
+}
+
+/** A settings group that stays closed until tapped, so More fits on one screen. */
+@Composable
+internal fun SettingsSection(title: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    com.hydra.firewall.ui.theme.HydraCard(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 14.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(if (open) "▲" else "▼", color = MaterialTheme.colorScheme.primary)
+        }
+        if (open) {
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), content = content)
         }
     }
 }

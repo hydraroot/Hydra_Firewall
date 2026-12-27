@@ -542,7 +542,8 @@ internal fun AppRuleRow(
     onDetails: () -> Unit,
     onSchedule: () -> Unit,
     onCompatibility: () -> Unit,
-    extra: @Composable () -> Unit = {}
+    extra: @Composable () -> Unit = {},
+    onSetBoth: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val en = AppSettings(context).language.isEnglish()
@@ -559,9 +560,9 @@ internal fun AppRuleRow(
     val statusLine = when (ruleMode) {
         AppCompatibilityMode.CUSTOM -> if (en) "Custom · protections" else "Personalizado · protecciones"
         AppCompatibilityMode.EXCLUDED -> if (en) "No firewall · outside Hydra" else "Sin firewall · fuera de Hydra"
-        AppCompatibilityMode.ESSENTIAL -> if (en) "Permissive · flexible filters" else "Permisivo · filtros flexibles"
+        AppCompatibilityMode.ESSENTIAL -> if (en) "Essential · skips filters" else "Esencial · saltea filtros"
         else -> when {
-            wifiAllowed && mobileAllowed -> if (en) "Allowed · Wi‑Fi and mobile" else "Permitida · Wi‑Fi y datos"
+            wifiAllowed && mobileAllowed -> if (en) "Allowed and filtered" else "Permitida y filtrada"
             wifiAllowed -> if (en) "Wi‑Fi only · mobile blocked" else "Solo Wi‑Fi · datos bloqueados"
             mobileAllowed -> if (en) "Mobile only · Wi‑Fi blocked" else "Solo datos · Wi‑Fi bloqueado"
             explicitRule -> if (en) "Blocked · Wi‑Fi and mobile" else "Bloqueada · Wi‑Fi y datos"
@@ -590,23 +591,37 @@ internal fun AppRuleRow(
                         fontSize = 9.5.sp, color = MaterialTheme.colorScheme.tertiary, maxLines = 1
                     )
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Switch(checked = wifiAllowed, enabled = !compatibilityExcluded, onCheckedChange = onWifiChanged, modifier = Modifier.height(24.dp).scale(0.78f))
-                    Text(tr(context, "wifi"), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                RuleModePill(Modifier.weight(1f), if (en) "Allow" else "Permitir",
+                    !compatibilityExcluded && wifiAllowed && mobileAllowed, Color(0xFF2E8B57)) {
+                    if (!compatibilityExcluded) onSetBoth(true)
                 }
-                Spacer(Modifier.width(4.dp))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Switch(checked = mobileAllowed, enabled = !compatibilityExcluded, onCheckedChange = onMobileChanged, modifier = Modifier.height(24.dp).scale(0.78f))
-                    Text(if (en) "Data" else "Datos", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                RuleModePill(Modifier.weight(1f), if (en) "Block" else "Bloquear",
+                    !compatibilityExcluded && !wifiAllowed && !mobileAllowed, Color(0xFFD9534F)) {
+                    if (!compatibilityExcluded) onSetBoth(false)
+                }
+                RuleModePill(Modifier.weight(1f), if (expanded) (if (en) "Less" else "Menos") else (if (en) "More" else "Más"), expanded, policyColor) {
+                    expanded = !expanded
                 }
             }
             if (expanded) {
                 Spacer(Modifier.height(10.dp))
                 HorizontalDivider()
                 Spacer(Modifier.height(10.dp))
+                // Per-network control lives under More.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr(context, "wifi"), Modifier.weight(1f), fontSize = 12.sp)
+                    Switch(checked = wifiAllowed, enabled = !compatibilityExcluded, onCheckedChange = onWifiChanged)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (en) "Mobile data" else "Datos móviles", Modifier.weight(1f), fontSize = 12.sp)
+                    Switch(checked = mobileAllowed, enabled = !compatibilityExcluded, onCheckedChange = onMobileChanged)
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     RuleModePill(Modifier.weight(1f), if (en) "Custom" else "Personalizado", customized, policyColor, onCustom)
-                    RuleModePill(Modifier.weight(1f), if (en) "Permissive" else "Permisivo", userEssential, policyColor, if (userEssential) onRemoveEssential else onMakeEssential)
+                    RuleModePill(Modifier.weight(1f), if (en) "Essential" else "Esencial", userEssential, policyColor, if (userEssential) onRemoveEssential else onMakeEssential)
                     RuleModePill(Modifier.weight(1f), if (en) "No firewall" else "Sin firewall", compatibilityExcluded, Color(0xFF3B82C4), onCompatibility)
                 }
                 Spacer(Modifier.height(8.dp))

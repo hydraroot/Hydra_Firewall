@@ -933,6 +933,13 @@ fun FirewallScreen(
                                             val targetSummary = describeAppPolicy(target, targetWifi, targetMobile, targetExplicit, settingsStore.language.isEnglish())
                                             android.widget.Toast.makeText(context, targetSummary, android.widget.Toast.LENGTH_SHORT).show()
                                         },
+                                        onSetBoth = { allowed ->
+                                            ruleStore.setWifiAllowed(app.uid, allowed)
+                                            ruleStore.setMobileAllowed(app.uid, allowed)
+                                            ruleVersion++
+                                            notifyRulesChanged(context)
+                                            android.widget.Toast.makeText(context, describeAppPolicy(AppCompatibilityPolicyStore.getMode(app.packageName), allowed, allowed, true, settingsStore.language.isEnglish()), android.widget.Toast.LENGTH_SHORT).show()
+                                        },
                                         extra = {
                                             AppDependenciesSection(
                                                 app = app,
@@ -1849,52 +1856,7 @@ fun FirewallScreen(
                     }
                     MainTab.SETTINGS -> {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp)) {
-                            SettingsBlockTitle(if (language.isEnglish()) "Protection" else "Protección")
-                            SettingSwitchRow(tr(context,"ask_first"), tr(context,"ask_first_sub"), askFirst) { askFirst=it; ruleStore.askOnFirstConnection=it; notifyRulesChanged(context) }
-                            Text(tr(context,"security"), style = MaterialTheme.typography.titleMedium)
-                            SecuritySettingsSection(context, LockStore(context), onChanged = { })
-                            if (advancedMode) {
-                            SettingSwitchRow(tr(context,"block_ipv6"), tr(context,"block_ipv6_sub"), blockIpv6) { blockIpv6=it; ruleStore.blockIpv6=it; notifyRulesChanged(context) }
-                            SettingSwitchRow(tr(context,"block_roaming"), tr(context,"block_roaming_sub"), blockRoaming) { blockRoaming=it; ruleStore.blockWhenRoaming=it; notifyRulesChanged(context) }
-                            SettingSwitchRow(tr(context,"block_screen"), tr(context,"block_screen_sub"), blockScreenOff) { blockScreenOff=it; ruleStore.blockWhenScreenOff=it; notifyRulesChanged(context) }
-                            Spacer(Modifier.height(8.dp))
-                            Text("Firewall", style = MaterialTheme.typography.titleSmall)
-                            Text(if (language.isEnglish()) "Global mode" else "Modo global", style = MaterialTheme.typography.labelLarge)
-                            HydraHorizontalRow(Modifier.fillMaxWidth().height(36.dp)) {
-                                HydraChoiceButton(globalMode == GlobalMode.BLACKLIST, tr(context,"blacklist"), Color(0xFFF1D0D0), Color(0xFF5A1D22), onClick = { globalMode = GlobalMode.BLACKLIST; defaultWifi = false; defaultMobile = false; ruleStore.policyMode = GlobalMode.BLACKLIST.name; ruleStore.defaultWifiAllowed = false; ruleStore.defaultMobileAllowed = false; notifyRulesChanged(context) }, modifier = Modifier.height(30.dp))
-                                Spacer(Modifier.width(8.dp))
-                                HydraChoiceButton(globalMode == GlobalMode.WHITELIST, tr(context,"whitelist"), Color(0xFFD7E9F9), Color(0xFF173A5E), onClick = { globalMode = GlobalMode.WHITELIST; defaultWifi = true; defaultMobile = true; ruleStore.policyMode = GlobalMode.WHITELIST.name; ruleStore.defaultWifiAllowed = true; ruleStore.defaultMobileAllowed = true; notifyRulesChanged(context) }, modifier = Modifier.height(30.dp))
-                            }
-                            Text(if (globalMode == GlobalMode.BLACKLIST) tr(context,"blacklist_sub") else tr(context,"whitelist_sub"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 3.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { Text(if (language.isEnglish()) "← swipe for full text" else "← deslizá para leer completo", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            Spacer(Modifier.height(10.dp))
-                            AllowBlockRow(
-                                tr(context,"default_wifi"),
-                                defaultWifi,
-                                tr(context,"default_rule_info"),
-                                tr(context,"default_prompt_info"),
-                            ) {
-                                defaultWifi = it
-                                ruleStore.defaultWifiAllowed = it
-                            }
-                            AllowBlockRow(
-                                tr(context,"default_mobile"),
-                                defaultMobile,
-                                tr(context,"default_rule_info"),
-                                tr(context,"default_prompt_info"),
-                            ) {
-                                defaultMobile = it
-                                ruleStore.defaultMobileAllowed = it
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            }
-                            SettingsBlockTitle(if (language.isEnglish()) "Notifications" else "Notificaciones")
-                            SettingSwitchRow(
-                                if (language.isEnglish()) "Informational notices" else "Avisos informativos",
-                                if (language.isEnglish()) "Silent notices, for example when a Hydra update is available. Notices that need your decision (threats, quarantine, pause ended, access requests) always ring." else "Avisos silenciosos, por ejemplo cuando hay una actualización de Hydra. Los que necesitan tu decisión (amenazas, cuarentena, fin de pausa, pedidos de acceso) siempre suenan.",
-                                infoNotices
-                            ) { infoNotices = it; appSettings.infoNotices = it }
-                            SettingsBlockTitle(if (language.isEnglish()) "Appearance" else "Apariencia")
+                            SettingsSection(if (language.isEnglish()) "Appearance" else "Apariencia") {
                             Text(tr(context,"language"), style = MaterialTheme.typography.titleMedium)
                             HydraHorizontalRow(Modifier.fillMaxWidth().height(36.dp)) {
                                 listOf(AppLanguage.SYSTEM to tr(context,"system_language"), AppLanguage.ES to tr(context,"spanish"), AppLanguage.EN to tr(context,"english")).forEach { (mode, label) ->
@@ -1939,7 +1901,55 @@ fun FirewallScreen(
                                     }
                                 }
                             }
-                            SettingsBlockTitle(if (language.isEnglish()) "Data and backups" else "Copias y datos")
+                            }
+                            SettingsSection(if (language.isEnglish()) "Protection" else "Protección") {
+                            SettingSwitchRow(tr(context,"ask_first"), tr(context,"ask_first_sub"), askFirst) { askFirst=it; ruleStore.askOnFirstConnection=it; notifyRulesChanged(context) }
+                            Text(tr(context,"security"), style = MaterialTheme.typography.titleMedium)
+                            SecuritySettingsSection(context, LockStore(context), onChanged = { })
+                            if (advancedMode) {
+                            SettingSwitchRow(tr(context,"block_ipv6"), tr(context,"block_ipv6_sub"), blockIpv6) { blockIpv6=it; ruleStore.blockIpv6=it; notifyRulesChanged(context) }
+                            SettingSwitchRow(tr(context,"block_roaming"), tr(context,"block_roaming_sub"), blockRoaming) { blockRoaming=it; ruleStore.blockWhenRoaming=it; notifyRulesChanged(context) }
+                            SettingSwitchRow(tr(context,"block_screen"), tr(context,"block_screen_sub"), blockScreenOff) { blockScreenOff=it; ruleStore.blockWhenScreenOff=it; notifyRulesChanged(context) }
+                            Spacer(Modifier.height(8.dp))
+                            Text("Firewall", style = MaterialTheme.typography.titleSmall)
+                            Text(if (language.isEnglish()) "Global mode" else "Modo global", style = MaterialTheme.typography.labelLarge)
+                            HydraHorizontalRow(Modifier.fillMaxWidth().height(36.dp)) {
+                                HydraChoiceButton(globalMode == GlobalMode.BLACKLIST, tr(context,"blacklist"), Color(0xFFF1D0D0), Color(0xFF5A1D22), onClick = { globalMode = GlobalMode.BLACKLIST; defaultWifi = false; defaultMobile = false; ruleStore.policyMode = GlobalMode.BLACKLIST.name; ruleStore.defaultWifiAllowed = false; ruleStore.defaultMobileAllowed = false; notifyRulesChanged(context) }, modifier = Modifier.height(30.dp))
+                                Spacer(Modifier.width(8.dp))
+                                HydraChoiceButton(globalMode == GlobalMode.WHITELIST, tr(context,"whitelist"), Color(0xFFD7E9F9), Color(0xFF173A5E), onClick = { globalMode = GlobalMode.WHITELIST; defaultWifi = true; defaultMobile = true; ruleStore.policyMode = GlobalMode.WHITELIST.name; ruleStore.defaultWifiAllowed = true; ruleStore.defaultMobileAllowed = true; notifyRulesChanged(context) }, modifier = Modifier.height(30.dp))
+                            }
+                            Text(if (globalMode == GlobalMode.BLACKLIST) tr(context,"blacklist_sub") else tr(context,"whitelist_sub"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 3.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { Text(if (language.isEnglish()) "← swipe for full text" else "← deslizá para leer completo", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Spacer(Modifier.height(10.dp))
+                            AllowBlockRow(
+                                tr(context,"default_wifi"),
+                                defaultWifi,
+                                tr(context,"default_rule_info"),
+                                tr(context,"default_prompt_info"),
+                            ) {
+                                defaultWifi = it
+                                ruleStore.defaultWifiAllowed = it
+                            }
+                            AllowBlockRow(
+                                tr(context,"default_mobile"),
+                                defaultMobile,
+                                tr(context,"default_rule_info"),
+                                tr(context,"default_prompt_info"),
+                            ) {
+                                defaultMobile = it
+                                ruleStore.defaultMobileAllowed = it
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            }
+                            }
+                            SettingsSection(if (language.isEnglish()) "Notifications" else "Notificaciones") {
+                            SettingSwitchRow(
+                                if (language.isEnglish()) "Informational notices" else "Avisos informativos",
+                                if (language.isEnglish()) "Silent notices, for example when a Hydra update is available. Notices that need your decision (threats, quarantine, pause ended, access requests) always ring." else "Avisos silenciosos, por ejemplo cuando hay una actualización de Hydra. Los que necesitan tu decisión (amenazas, cuarentena, fin de pausa, pedidos de acceso) siempre suenan.",
+                                infoNotices
+                            ) { infoNotices = it; appSettings.infoNotices = it }
+                            }
+                            SettingsSection(if (language.isEnglish()) "Data and backups" else "Copias y datos") {
                             OutlinedButton(
                                 onClick = {
                                     val report = DiagnosticsReport.build(context)
@@ -1985,7 +1995,8 @@ fun FirewallScreen(
                                 confirmButton={TextButton({ resetRulesToDefaults(ruleStore, advancedRuleStore, ipBlockStore); ruleVersion++; advancedVersion++; ipVersion++; profileVersion++; showResetDialog=false; notifyRulesChanged(context) }) { Text(tr(context,"reset")) }},
                                 dismissButton={TextButton({showResetDialog=false}) { Text(tr(context,"cancel")) }}
                             )
-                            SettingsBlockTitle(if (language.isEnglish()) "Advanced" else "Avanzado")
+                            }
+                            SettingsSection(if (language.isEnglish()) "Advanced" else "Avanzado") {
                             SettingSwitchRow(tr(context,"advanced_mode"), tr(context,"advanced_mode_sub"), advancedMode) { advancedMode=it; settingsStore.advancedMode=it }
                             if (advancedMode) {
                             SettingSwitchRow(
@@ -2076,11 +2087,12 @@ fun FirewallScreen(
                                 }
                             }
                             Spacer(Modifier.height(14.dp)); HorizontalDivider(); Spacer(Modifier.height(14.dp))
-                            Text(if (language.isEnglish()) "Permissive applications" else "Aplicaciones permisivas", style = MaterialTheme.typography.titleMedium)
+                            Text(if (language.isEnglish()) "Essential applications" else "Aplicaciones esenciales", style = MaterialTheme.typography.titleMedium)
                             Text(if (language.isEnglish()) "Apps marked here are allowed when they have no explicit rule, helping prevent accidental loss of basic phone functions." else "Las apps marcadas aquí se permiten cuando no tienen una regla explícita, para evitar cortes accidentales de funciones básicas.", style = MaterialTheme.typography.bodySmall)
-                            Button({ showEssentialDialog = true }) { Text(if (language.isEnglish()) "Choose permissive apps" else "Elegir apps permisivas") }
+                            Button({ showEssentialDialog = true }) { Text(if (language.isEnglish()) "Choose essential apps" else "Elegir apps esenciales") }
                             if (essentialAppsStore.uids.isNotEmpty()) {
                                 Text(if (language.isEnglish()) "Selected: ${essentialAppsStore.uids.size}" else "Seleccionadas: ${essentialAppsStore.uids.size}", style = MaterialTheme.typography.labelSmall)
+                            }
                             }
                             }
                             Spacer(Modifier.height(24.dp))
@@ -2136,7 +2148,7 @@ fun FirewallScreen(
             titleContentColor = hydraDialogColors().second,
             textContentColor = hydraDialogColors().third,
             onDismissRequest = { showEssentialDialog = false },
-            title = { Text(if (language.isEnglish()) "Permissive applications" else "Aplicaciones permisivas") },
+            title = { Text(if (language.isEnglish()) "Essential applications" else "Aplicaciones esenciales") },
             text = {
                 Column(Modifier.heightIn(max=520.dp).verticalScroll(rememberScrollState())) {
                     apps.takeIf { it.isNotEmpty() }?.let {
@@ -2334,7 +2346,7 @@ fun FirewallScreen(
                     }
                     if (userEssential) {
                         Text(
-                            if (language.isEnglish()) "PERMISSIVE · FLEXIBLE FILTERS" else "PERMISIVO · FILTROS FLEXIBLES",
+                            if (language.isEnglish()) "ESSENTIAL · FLEXIBLE FILTERS" else "ESENCIAL · FILTROS FLEXIBLES",
                             color = policyColor, style = MaterialTheme.typography.labelMedium
                         )
                         Text(
@@ -2372,9 +2384,9 @@ fun FirewallScreen(
                         else
                             "CONECTIVIDAD COMPLETA · sin filtrado de HYDRA. La app queda fuera de la VPN; los controles Wi‑Fi/Móvil de HYDRA no se aplican."
                         userEssential -> if (language.isEnglish())
-                            "PERMISSIVE · remains inside HYDRA. Wi‑Fi/Mobile follow the switches below; compatibility layers are relaxed while strong threat/IP protection remains active."
+                            "ESSENTIAL · remains inside HYDRA. Wi‑Fi/Mobile follow the switches below; compatibility layers are relaxed while strong threat/IP protection remains active."
                         else
-                            "PERMISIVO · permanece dentro de HYDRA. Wi‑Fi/Móvil siguen los interruptores de abajo; se relajan capas de compatibilidad y se mantienen las protecciones fuertes contra amenazas/IP."
+                            "ESENCIAL · permanece dentro de HYDRA. Wi‑Fi/Móvil siguen los interruptores de abajo; se relajan capas de compatibilidad y se mantienen las protecciones fuertes contra amenazas/IP."
                         explicitRule -> when {
                             effectiveWifi && effectiveMobile -> if (language.isEnglish())
                                 "FULL CONNECTIVITY · Wi‑Fi and mobile are allowed through HYDRA; normal ads/trackers and security controls remain active."
@@ -2519,7 +2531,7 @@ fun FirewallScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(if (language.isEnglish()) "Remove permissive mode" else "Quitar modo permisivo")
+                                Text(if (language.isEnglish()) "Remove essential mode" else "Quitar modo Esencial")
                             }
                         } else {
                             Button(
@@ -2536,7 +2548,7 @@ fun FirewallScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(if (language.isEnglish()) "Permissive mode" else "Modo permisivo")
+                                Text(if (language.isEnglish()) "Essential mode" else "Modo Esencial")
                             }
                         }
                     }

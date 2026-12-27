@@ -265,7 +265,7 @@ fun ConfigTransferCard(context: Context = LocalContext.current, english: Boolean
                     Text(t("• Reglas de ${r.appsApplied} apps", "• Rules for ${r.appsApplied} apps"))
                     Text(t("• ${r.advancedApplied} reglas avanzadas", "• ${r.advancedApplied} advanced rules"))
                     Text(t("• ${r.ipApplied} excepciones de IP por app", "• ${r.ipApplied} per-app IP exceptions"))
-                    if (parsed.essentialApps != null) Text(t("• ${r.essentialApplied} apps permisivas", "• ${r.essentialApplied} permissive apps"))
+                    if (parsed.essentialApps != null) Text(t("• ${r.essentialApplied} apps esenciales", "• ${r.essentialApplied} essential apps"))
                     Text(t("• ${r.globalKeys} ajustes y listas globales", "• ${r.globalKeys} global settings and lists"))
                     if (r.appsMissing.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
