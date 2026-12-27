@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.10.0] - 2026-12-27
+
+### Changed
+- Allowing an app no longer skips encrypted DNS or domain filtering. Use Essential mode or a custom profile to skip them.
+
+### Fixed
+- The bundled blocklist now loads.
+
+### Tests
+- Emulator tests for UDP DNS and the blocklist.
+
 ## [3.9.2] - 2026-12-26
 
 ### Fixed
