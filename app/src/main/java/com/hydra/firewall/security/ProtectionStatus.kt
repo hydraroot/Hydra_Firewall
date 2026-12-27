@@ -61,8 +61,10 @@ object ProtectionStatus {
         }
 
         val warnings = mutableListOf<Warning>().apply {
-            // null = unknown (VPN off or Android < 10): say nothing rather than guess.
-            if (vpn && FirewallVpnService.lockdownEnabled == false) add(Warning.NO_LOCKDOWN)
+            // Only knowable with the VPN running on Android 10+; otherwise say nothing.
+            if (vpn && android.os.Build.VERSION.SDK_INT >= 29 && !FirewallVpnService.lockdownEnabled) {
+                add(Warning.NO_LOCKDOWN)
+            }
             if (AppCompatibilityPolicyStore.excludedPackages().isNotEmpty()) add(Warning.EXCLUDED_APPS)
             if (!secureDnsEnabled) add(Warning.SECURE_DNS_OFF)
             if (!blocklistEnabled) add(Warning.BLOCKLIST_OFF)
