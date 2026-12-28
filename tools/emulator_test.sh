@@ -58,7 +58,13 @@ GOOD=example.com
 AD=ad.doubleclick.net
 
 # Control: without the VPN the probe must connect, otherwise the test means nothing.
-BASE=$(probe)
+# The emulator's network can take a while after boot: wait for it (up to ~3 minutes).
+for attempt in $(seq 1 12); do
+  BASE=$(probe)
+  [ "$BASE" = OK ] && break
+  echo "no network yet (attempt $attempt)"
+  sleep 10
+done
 check "baseline connection without VPN" OK "$BASE"
 [ "$BASE" = OK ] || die "emulator has no network"
 check "baseline DNS without VPN" RESOLVED "$(probe $GOOD)"
