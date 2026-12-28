@@ -1866,9 +1866,37 @@ fun FirewallScreen(
                                     advancedVersion++
                                     notifyRulesChanged(context)
                                 }
-                                HomeLinkCard(if (en) "Encrypted DNS" else "DNS cifrado", if (ruleStore.secureDnsEnabled) on else off) { selectedTab = MainTab.SETTINGS }
-                                HomeLinkCard(if (en) "Ads, trackers and threats" else "Anuncios, rastreadores y amenazas", if (threatProtectionEnabled) on else off) { selectedTab = MainTab.SETTINGS }
-                                HomeLinkCard(if (en) "PIN lock" else "Bloqueo con PIN", if (en) "Protects Hydra's settings" else "Protege los ajustes de Hydra") { selectedTab = MainTab.SETTINGS }
+                                // Each row opens its own switch here instead of jumping to Settings.
+                                SettingsSection((if (en) "Encrypted DNS · " else "DNS cifrado · ") + if (secureDns) on else off) {
+                                    SettingSwitchRow(tr(context, "secure_dns"), tr(context, "secure_dns_sub"), secureDns) { enabled ->
+                                        secureDns = enabled
+                                        ruleStore.secureDnsEnabled = enabled
+                                        notifyRulesChanged(context)
+                                    }
+                                    Text(
+                                        if (en) "The DNS provider is chosen in More → Advanced (Advanced mode)."
+                                        else "El proveedor de DNS se elige en Más → Avanzado (modo Avanzado).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                SettingsSection((if (en) "Ads, trackers and threats · " else "Anuncios, rastreadores y amenazas · ") + if (threatProtectionEnabled) on else off) {
+                                    SettingSwitchRow(
+                                        if (en) "Block them" else "Bloquearlos",
+                                        if (en) "Known ad, tracker and threat destinations." else "Destinos conocidos de anuncios, rastreadores y amenazas.",
+                                        threatProtectionEnabled
+                                    ) { enabled ->
+                                        threatProtectionEnabled = enabled
+                                        ruleStore.threatProtectionEnabled = enabled
+                                        DomainBlockStore.enabled = enabled
+                                        com.hydra.firewall.security.ThreatSignatureStore.setNetworkBlockEnabled(context, enabled)
+                                        blocklistProtectionRevision++
+                                        notifyRulesChanged(context)
+                                    }
+                                }
+                                SettingsSection(if (en) "PIN lock" else "Bloqueo con PIN") {
+                                    SecuritySettingsSection(context, LockStore(context), onChanged = { })
+                                }
                                 HomeLinkCard(if (en) "Check installed apps" else "Revisar apps instaladas", if (en) "Antivirus, signatures and updates" else "Antivirus, firmas y actualizaciones") { securityDetail = true }
                             }
                         }

@@ -98,11 +98,11 @@ internal fun HomeFixCards(
             ProtectionStatus.Warning.EXCLUDED_APPS ->
                 (if (english) "Some apps are outside the firewall" else "Hay apps fuera del firewall") to onSecurity
             ProtectionStatus.Warning.SECURE_DNS_OFF ->
-                (if (english) "Encrypted DNS is off" else "El DNS cifrado está apagado") to onSettings
+                (if (english) "Encrypted DNS is off" else "El DNS cifrado está apagado") to onSecurity
             ProtectionStatus.Warning.BLOCKLIST_OFF ->
-                (if (english) "Ad and tracker blocking is off" else "El bloqueo de anuncios está apagado") to onSettings
+                (if (english) "Ad and tracker blocking is off" else "El bloqueo de anuncios está apagado") to onSecurity
             ProtectionStatus.Warning.THREATS_OFF ->
-                (if (english) "Threat blocking is off" else "El bloqueo de amenazas está apagado") to onSettings
+                (if (english) "Threat blocking is off" else "El bloqueo de amenazas está apagado") to onSecurity
         }
         HydraCard(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
