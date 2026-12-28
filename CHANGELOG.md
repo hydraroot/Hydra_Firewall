@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.13.0] - 2026-12-27
+
+### Changed
+- Redesigned Home, Apps, Activity, Security and More screens.
+
 ## [3.12.0] - 2026-12-27
 
 ### Changed
