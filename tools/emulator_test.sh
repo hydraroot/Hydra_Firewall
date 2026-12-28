@@ -26,6 +26,9 @@ check() {  # name expected actual
   if [ "$2" = "$3" ]; then report "PASS  $1"; else report "FAIL  $1 (expected $2, got $3)"; FAILED=1; fi
 }
 
+vpn_count() { adb logcat -d -s Vpn:I | grep -c "Established by $APP"; }
+VPNS_BEFORE=0
+
 set_rule() {  # true|false|none : writes the probe app rule while Hydra is stopped
   adb shell am force-stop $APP
   printf '<?xml version="1.0" encoding="utf-8"?>\n<map>\n<boolean name="uid_%s_wifi" value="%s" />\n<boolean name="uid_%s_mobile" value="%s" />\n<boolean name="ask_on_first_connection" value="false" />\n</map>\n' \
@@ -33,6 +36,10 @@ set_rule() {  # true|false|none : writes the probe app rule while Hydra is stopp
   [ "$1" = none ] && printf '<?xml version="1.0" encoding="utf-8"?>\n<map>\n<boolean name="ask_on_first_connection" value="false" />\n</map>\n' > "$OUT/rules.xml"
   adb shell "run-as $APP sh -c 'mkdir -p shared_prefs && cat > shared_prefs/firewall_rules.xml'" < "$OUT/rules.xml" \
     || die "could not write rules"
+  # START_STICKY may have restarted Hydra before the rules were written: stop it again,
+  # and remember how many VPNs existed so start_vpn waits for a NEW one.
+  VPNS_BEFORE=$(vpn_count)
+  adb shell am force-stop $APP
 }
 
 # establish() only works after the app itself has called VpnService.prepare(); a debug-only
@@ -40,7 +47,8 @@ set_rule() {  # true|false|none : writes the probe app rule while Hydra is stopp
 start_vpn() {
   adb shell am start-foreground-service -n $APP/.vpn.FirewallVpnService -a $APP.action.START >/dev/null
   for _ in $(seq 1 40); do
-    adb shell ip link show tun0 >/dev/null 2>&1 && { sleep 3; return 0; }
+    # tun0 alone is not enough: the previous interface can linger for a moment.
+    [ "$(vpn_count)" -gt "$VPNS_BEFORE" ] && adb shell ip link show tun0 >/dev/null 2>&1 && { sleep 3; return 0; }
     sleep 1
   done
   return 1
