@@ -179,14 +179,16 @@ internal fun ProtectionTabContent(
     onKillSwitch: () -> Unit,
     onOpenSecurity: () -> Unit = {},
     onOpenConnections: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    // false: the clean Home screen. true: lists, switches and system details, shown under More.
+    details: Boolean = false
 ) {
     Column(
-        Modifier
-            .fillMaxSize()
-            .padding(horizontal = 10.dp)
-            .verticalScroll(rememberScrollState())
+        // Inside Settings the parent already scrolls; nesting a second scroll would crash.
+        if (details) Modifier.fillMaxWidth()
+        else Modifier.fillMaxSize().padding(horizontal = 10.dp).verticalScroll(rememberScrollState())
     ) {
+      if (!details) {
         Spacer(Modifier.height(6.dp))
         HomeHero(language.isEnglish(), protection, isOn, network, roaming, onToggleVpn)
         HomeFixCards(language.isEnglish(), protection, onKillSwitch, onOpenSettings, onOpenSecurity)
@@ -201,55 +203,25 @@ internal fun ProtectionTabContent(
             if (language.isEnglish()) "What relaxes your protection" else "Lo que afloja tu protección", onOpenSecurity
         )
         Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(10.dp))
         var showAssistant by remember { mutableStateOf(false) }
-        HomeHealthCard(context, language.isEnglish(), isOn, blockAdsBlockedToday) { showAssistant = true }
-        Spacer(Modifier.height(10.dp))
         if (showAssistant) AppNotWorkingAssistant(context, language.isEnglish()) { showAssistant = false }
-        if (isOn) {
-            HomeAlertsCard(context, language.isEnglish())
-            Spacer(Modifier.height(10.dp))
+        else androidx.compose.material3.TextButton(onClick = { showAssistant = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (language.isEnglish()) "An app is not working" else "Una app no funciona")
         }
-        HomeLiveTrafficCard(language.isEnglish(), trafficHistory, blockAdsBlockedToday)
-        Spacer(Modifier.height(10.dp))
-        HomeRecentDecisionsCard(language.isEnglish(), connectionHistory, onOpenConnections = onOpenConnections)
-        Spacer(Modifier.height(10.dp))
         PauseCard(context, language.isEnglish(), isOn) { onToggleVpn(true) }
         val homeThreats = remember(blockAdsBlockedToday) { com.hydra.firewall.security.AppThreatScanner.findings(context).size }
-        val homeLastScan = remember(blockAdsBlockedToday) { com.hydra.firewall.security.AppThreatScanner.lastFullScan(context) }
-        if (advancedMode) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HomeStatTile(Modifier.weight(1f), blockAdsBlockedToday.toString(), if (language.isEnglish()) "blocked today" else "bloqueos hoy")
-            HomeStatTile(Modifier.weight(1f), blockAdsListInfo.domainCount.toString(), if (language.isEnglish()) "domains in list" else "dominios en lista")
-            HomeStatTile(Modifier.weight(1f), homeThreats.toString(), if (language.isEnglish()) "threats" else "amenazas")
-        }
-        Spacer(Modifier.height(10.dp))
-        HydraCard(
-            Modifier.fillMaxWidth().clickable { onOpenSecurity() },
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(10.dp).clip(CircleShape).background(
-                        when {
-                            homeThreats > 0 -> Color(0xFFF87171)
-                            homeLastScan == 0L -> Color(0xFFFBBF24)
-                            else -> Color(0xFF34D399)
-                        }
-                    )
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    when {
-                        homeThreats > 0 -> if (language.isEnglish()) "Security: $homeThreats app(s) need attention" else "Seguridad: $homeThreats app(s) requieren atención"
-                        homeLastScan == 0L -> if (language.isEnglish()) "Security: apps not checked yet" else "Seguridad: todavía sin revisar las apps"
-                        else -> if (language.isEnglish()) "Security: protected" else "Seguridad: protegido"
-                    },
-                    fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
-                )
-                Text(if (language.isEnglish()) "View" else "Ver", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-            }
+        if (homeThreats > 0) {
+            Spacer(Modifier.height(8.dp))
+            HomeLinkCard(
+                if (language.isEnglish()) "$homeThreats app(s) need attention" else "$homeThreats app(s) requieren atención",
+                if (language.isEnglish()) "Review in Security" else "Revisar en Seguridad", onOpenSecurity
+            )
         }
         Spacer(Modifier.height(8.dp))
-        // Weekly summary (the Normal/Advanced switch lives only in Settings).
+      } else {
+        HomeLiveTrafficCard(language.isEnglish(), trafficHistory, blockAdsBlockedToday)
+        Spacer(Modifier.height(8.dp))
         WeeklySummaryCard(context, language.isEnglish())
         Spacer(Modifier.height(4.dp))
         if (advancedMode || globalBlockAll) SettingSwitchCard(
@@ -450,6 +422,7 @@ internal fun ProtectionTabContent(
         }
         }
         Spacer(Modifier.height(16.dp))
+      }
     }
 }
 
@@ -618,7 +591,9 @@ internal fun BlockAdsSection(
     onUpdateNow: () -> Unit
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        val dateLabel = listInfo.date.ifBlank { "—" }
+        // Some list versions are content hashes; only show short, readable labels.
+        val dateLabel = listInfo.date.takeIf { it.isNotBlank() && it.length <= 24 && !it.contains('|') }
+            ?: if (AppSettings(context).language.isEnglish()) "up to date" else "al día"
         Text(
             String.format(tr(context, "block_ads_list_status"), dateLabel, listInfo.domainCount.toString()),
             style = MaterialTheme.typography.bodySmall

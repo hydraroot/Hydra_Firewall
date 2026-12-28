@@ -563,7 +563,7 @@ fun FirewallScreen(
                 run {
                     lastInGroup[currentGroup.id] = selectedTab
                     val shown = currentGroup.tabs.filter { it in visibleTabs }
-                    if (shown.size > 1) {
+                    if (shown.size > 1 && selectedTab != MainTab.SETTINGS && selectedTab != MainTab.CONNECTIONS) {
                         HydraSegmented(
                             options = shown.map { tabTitle(it) },
                             selected = shown.indexOf(selectedTab).coerceAtLeast(0),
@@ -573,8 +573,7 @@ fun FirewallScreen(
                     }
                 }
 
-                when (selectedTab) {
-                    MainTab.PROTECTION -> {
+                val protectionContent: @Composable (Boolean) -> Unit = { details ->
                         ProtectionTabContent(
                             advancedMode = advancedMode,
                             onAdvancedModeChange = { advancedMode = it; settingsStore.advancedMode = it },
@@ -640,9 +639,12 @@ fun FirewallScreen(
                             onKillSwitch = onKillSwitch,
                             onOpenSecurity = { selectedTab = MainTab.SECURITY },
                             onOpenConnections = { selectedTab = MainTab.CONNECTIONS },
-                            onOpenSettings = { selectedTab = MainTab.SETTINGS }
+                            onOpenSettings = { selectedTab = MainTab.SETTINGS },
+                            details = details
                         )
-                    }
+                }
+                when (selectedTab) {
+                    MainTab.PROTECTION -> protectionContent(false)
                     MainTab.RULES -> {
                         Column(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
                             HydraSegmented(
@@ -663,7 +665,7 @@ fun FirewallScreen(
                                     fontSize = 14.sp
                                 ),
                                 cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp).height(36.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp).height(48.dp),
                                 decorationBox = { inner ->
                                     Row(
                                         Modifier
@@ -694,7 +696,21 @@ fun FirewallScreen(
                                     }
                                 }
                             )
-                            Spacer(Modifier.height(2.dp))
+                            var quickFilter by remember { mutableStateOf(0) } // 0 all, 1 allowed, 2 blocked
+                            var moreFilters by remember { mutableStateOf(false) }
+                            HydraSegmented(
+                                options = if (language.isEnglish()) listOf("All", "Allowed", "Blocked") else listOf("Todas", "Permitidas", "Bloqueadas"),
+                                selected = quickFilter,
+                                onSelect = { quickFilter = it }
+                            )
+                            TextButton(onClick = {
+                                // Closing the panel also clears it, so no hidden filter stays active.
+                                if (moreFilters) { filter = RuleFilter.ALL; appListFilter = AppListFilter.ALL; newOnly = false }
+                                moreFilters = !moreFilters
+                            }, modifier = Modifier.align(Alignment.End)) {
+                                Text(if (moreFilters) (if (language.isEnglish()) "Hide filters" else "Ocultar filtros") else (if (language.isEnglish()) "More filters" else "Más filtros"))
+                            }
+                            if (moreFilters) {
                             if (advancedMode) HydraHorizontalRow(Modifier.fillMaxWidth().height(30.dp).padding(vertical = 2.dp)) {
                                 HydraChoiceButton(
                                     selected = appListFilter == AppListFilter.USER,
@@ -813,6 +829,7 @@ fun FirewallScreen(
                                     modifier = Modifier.widthIn(min = 112.dp)
                                 )
                             }
+                            }
                             val query = search.trim().lowercase()
                             val baseApps = ruleApps.filter { app ->
                                 true &&
@@ -839,10 +856,16 @@ fun FirewallScreen(
                                     AppListFilter.HIGH_ACTIVITY -> TrafficStatsStore.snapshot(app.uid).connections >= 50L
                                 }
                             }
+                            val quickApps = if (quickFilter == 0) baseApps else baseApps.filter { app ->
+                                val rule = ruleStore.getRule(app.uid)
+                                val auto = !ruleStore.hasExplicitRule(app.uid) && essentialAppsStore.isAutoEssential(app.uid)
+                                val online = auto || rule.wifiAllowed || rule.mobileAllowed
+                                if (quickFilter == 1) online else !online
+                            }
                             val visibleApps = when (appSort) {
-                                AppSort.NAME -> baseApps.sortedBy { it.label.lowercase() }
-                                AppSort.TRAFFIC -> baseApps.sortedByDescending { val x=TrafficStatsStore.snapshot(it.uid); x.txBytes + x.rxBytes }
-                                AppSort.CONNECTIONS -> baseApps.sortedByDescending { TrafficStatsStore.snapshot(it.uid).connections }
+                                AppSort.NAME -> quickApps.sortedBy { it.label.lowercase() }
+                                AppSort.TRAFFIC -> quickApps.sortedByDescending { val x=TrafficStatsStore.snapshot(it.uid); x.txBytes + x.rxBytes }
+                                AppSort.CONNECTIONS -> quickApps.sortedByDescending { TrafficStatsStore.snapshot(it.uid).connections }
                             }
                             val rulesListState = androidx.compose.foundation.lazy.rememberLazyListState()
                             Box(Modifier.weight(1f)) {
@@ -1020,11 +1043,14 @@ fun FirewallScreen(
                                 onSelect = { connFilter = it }
                             )
                             Spacer(Modifier.height(6.dp))
+                            // Blocked rules and statistics stay one tap away without a second tab bar.
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                TextButton(onClick = { selectedTab = MainTab.BLOCKED }) { Text(if (language.isEnglish()) "Blocked rules" else "Reglas de bloqueo") }
+                                TextButton(onClick = { selectedTab = MainTab.STATS }) { Text(if (language.isEnglish()) "Statistics" else "Estadísticas") }
+                            }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    HydraChoiceButton(groupedHistory, if (language.isEnglish()) "Grouped" else "Agrupado", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, onClick = { groupedHistory = true }, modifier = Modifier.height(30.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    HydraChoiceButton(!groupedHistory, if (language.isEnglish()) "Detail" else "Detalle", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, onClick = { groupedHistory = false }, modifier = Modifier.height(30.dp))
+                                TextButton(onClick = { groupedHistory = !groupedHistory }) {
+                                    Text(if (groupedHistory) (if (language.isEnglish()) "Show each event" else "Ver cada evento") else (if (language.isEnglish()) "Group" else "Agrupar"))
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     TextButton({ ConnectionHistory.clear(); history = emptyList() }) { Text(tr(context,"clear")) }
@@ -1103,8 +1129,7 @@ fun FirewallScreen(
                                                 }
                                                 Spacer(Modifier.height(4.dp))
                                                 Text(
-                                                    "${g.detailRecord.protocol} • ${g.detailRecord.network.displayName} • ${g.detailRecord.time} • ${g.count} ${if (en) "events" else "eventos"}" +
-                                                        (if (g.allowed > 0 && g.blocked > 0) " • ${g.allowed} ${if (en) "allowed" else "permitidos"} / ${g.blocked} ${if (en) "blocked" else "bloqueados"}" else ""),
+                                                    "${g.detailRecord.time} • ${g.count} ${if (en) "times" else "veces"}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -1114,20 +1139,6 @@ fun FirewallScreen(
                                                 ).any { !it.allowed }
                                                 val appRuleCausedLatestBlock = g.detailRecord.reasonCode == "EXPLICIT_APP_RULE" ||
                                                     g.detailRecord.reasonCode == "DEFAULT_APP_RULE"
-                                                if (isUnidentifiedApp(g.last.uid, groupedApp)) {
-                                                    Text(
-                                                        if (en) "App not identified. Open Details to see clues about who started it." else "App no identificada. Abrí Detalles para ver pistas de quién la inició.",
-                                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary
-                                                    )
-                                                }
-                                                if (g.blocked > 0 && g.allowed > 0) {
-                                                    Spacer(Modifier.height(4.dp))
-                                                    Text(
-                                                        if (en) "Both allowed and blocked attempts are grouped here. Details opens the latest blocked attempt."
-                                                        else "Este grupo reúne intentos permitidos y bloqueados. Detalles abre el último intento bloqueado.",
-                                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
                                                 if (g.blocked > 0 && !g.detailRecord.allowed && appRuleCausedLatestBlock && !appAllowedNow && !groupedIpBlockedNow && !groupedPortBlockedNow) {
                                                     Spacer(Modifier.height(8.dp))
                                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1837,14 +1848,28 @@ fun FirewallScreen(
                         }
                     }
                     MainTab.SECURITY -> {
-                        Column(Modifier.fillMaxSize()) {
-                            SecurityExceptionsCard(context, language.isEnglish(), ipVersion + advancedVersion + ruleVersion) {
-                                ipVersion++
-                                advancedVersion++
-                                notifyRulesChanged(context)
+                        var securityDetail by remember { mutableStateOf(false) }
+                        if (securityDetail) {
+                            Column(Modifier.fillMaxSize()) {
+                                TextButton(onClick = { securityDetail = false }) { Text(if (language.isEnglish()) "‹ Back" else "‹ Volver") }
+                                Box(Modifier.weight(1f)) {
+                                    SecurityCenterTab(context, language, advancedMode) { advancedMode = true; settingsStore.advancedMode = true }
+                                }
                             }
-                            Box(Modifier.weight(1f)) {
-                                SecurityCenterTab(context, language, advancedMode) { advancedMode = true; settingsStore.advancedMode = true }
+                        } else {
+                            val en = language.isEnglish()
+                            val on = if (en) "On" else "Activo"
+                            val off = if (en) "Off" else "Apagado"
+                            Column(Modifier.fillMaxSize().padding(horizontal = 10.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SecurityExceptionsCard(context, en, ipVersion + advancedVersion + ruleVersion) {
+                                    ipVersion++
+                                    advancedVersion++
+                                    notifyRulesChanged(context)
+                                }
+                                HomeLinkCard(if (en) "Encrypted DNS" else "DNS cifrado", if (ruleStore.secureDnsEnabled) on else off) { selectedTab = MainTab.SETTINGS }
+                                HomeLinkCard(if (en) "Ads, trackers and threats" else "Anuncios, rastreadores y amenazas", if (threatProtectionEnabled) on else off) { selectedTab = MainTab.SETTINGS }
+                                HomeLinkCard(if (en) "PIN lock" else "Bloqueo con PIN", if (en) "Protects Hydra's settings" else "Protege los ajustes de Hydra") { selectedTab = MainTab.SETTINGS }
+                                HomeLinkCard(if (en) "Check installed apps" else "Revisar apps instaladas", if (en) "Antivirus, signatures and updates" else "Antivirus, firmas y actualizaciones") { securityDetail = true }
                             }
                         }
                     }
@@ -1901,6 +1926,9 @@ fun FirewallScreen(
                                     }
                                 }
                             }
+                            }
+                            SettingsSection(if (language.isEnglish()) "Lists, traffic and system" else "Listas, tráfico y sistema") {
+                                protectionContent(true)
                             }
                             SettingsSection(if (language.isEnglish()) "Protection" else "Protección") {
                             SettingSwitchRow(tr(context,"ask_first"), tr(context,"ask_first_sub"), askFirst) { askFirst=it; ruleStore.askOnFirstConnection=it; notifyRulesChanged(context) }
@@ -2095,6 +2123,9 @@ fun FirewallScreen(
                             }
                             }
                             }
+                            HomeLinkCard(if (language.isEnglish()) "Help" else "Ayuda", if (language.isEnglish()) "How each function works" else "Cómo funciona cada cosa") { selectedTab = MainTab.HELP }
+                            Spacer(Modifier.height(8.dp))
+                            HomeLinkCard(if (language.isEnglish()) "About" else "Acerca de", if (language.isEnglish()) "Version and credits" else "Versión y créditos") { selectedTab = MainTab.ABOUT }
                             Spacer(Modifier.height(24.dp))
                         }
                     }
