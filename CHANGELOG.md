@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.12.0] - 2026-12-27
+
+### Changed
+- New home screen with protection status and Fix buttons.
+- Apps: Allow, Block and More.
+- Grouped settings; active exceptions moved to Security.
+- 'Permissive' is now called 'Essential'.
+
+### Fixed
+- Hydra now notifies you when the VPN permission is missing.
+
 ## [3.11.0] - 2026-12-27
 
 ### Added
