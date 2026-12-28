@@ -475,6 +475,29 @@ object NotificationHelper {
             .notify(TAMPER_NOTIFICATION_ID + 1, notification)
     }
 
+    /** Android no longer lets Hydra create the VPN; only the user can grant it again. */
+    fun notifyVpnPermissionNeeded(context: Context) {
+        ensureSecurityChannel(context)
+        val settings = AppSettings(context)
+        val english = settings.language.isEnglish() ||
+            (settings.language == AppLanguage.SYSTEM && Locale.getDefault().language.equals("en", true))
+        val pendingIntent = PendingIntent.getActivity(
+            context, 4,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+        )
+        val notification = NotificationCompat.Builder(context, SECURITY_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle(if (english) "Hydra is not protecting you" else "Hydra no te está protegiendo")
+            .setContentText(if (english) "Open the app and turn it on to allow the VPN again." else "Abrí la app y encendela para volver a permitir la VPN.")
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .notify(TAMPER_NOTIFICATION_ID + 2, notification)
+    }
+
     /** The VPN service stopped without a matching intentional-stop marker. */
     fun notifyTamper(context: Context) {
         ensureSecurityChannel(context)

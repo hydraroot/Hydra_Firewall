@@ -185,6 +185,16 @@ class FirewallVpnService : VpnService() {
         if (::ipv6UdpEngine.isInitialized) ipv6UdpEngine.refreshPolicies()
     }
 
+    /** Without VPN consent every retry fails, so tell the user instead of giving up silently. */
+    private fun retryOrAskForPermission() {
+        if (runCatching { VpnService.prepare(this) != null }.getOrDefault(false)) {
+            VpnRecoveryScheduler.cancel(this)
+            NotificationHelper.notifyVpnPermissionNeeded(this)
+        } else {
+            VpnRecoveryScheduler.schedule(this, 15_000L)
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Keep the home-screen warning current if the Android VPN setting changed.
         if (running.get() && Build.VERSION.SDK_INT >= 29) {
@@ -365,7 +375,7 @@ class FirewallVpnService : VpnService() {
             Log.e(TAG, "Fallo al establecer VPN", e)
             running.set(false)
             setDesiredRunning(true)
-            VpnRecoveryScheduler.schedule(this, 15_000L)
+            retryOrAskForPermission()
             stopSelf()
             return
         }
@@ -374,7 +384,7 @@ class FirewallVpnService : VpnService() {
             Log.e(TAG, "establish() devolvió null")
             running.set(false)
             setDesiredRunning(true)
-            VpnRecoveryScheduler.schedule(this, 15_000L)
+            retryOrAskForPermission()
             stopSelf()
             return
         }
