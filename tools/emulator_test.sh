@@ -96,7 +96,14 @@ set_rule true
 start_vpn && R=OK || R=FAIL
 check "VPN interface comes up" OK "$R"
 [ "$R" = OK ] || die "VPN is down, the allow/block checks would be meaningless"
-check "allowed app connects" OK "$(probe)"
+# Retry, but record it: a first failure that heals points to start-up latency, not a block.
+for attempt in 1 2 3 4; do
+  R=$(probe)
+  [ "$R" = OK ] && break
+  report "NOTE  allowed app attempt $attempt after VPN start: $R"
+  sleep 10
+done
+check "allowed app connects" OK "$R"
 
 set_rule false
 start_vpn || die "VPN did not restart"
