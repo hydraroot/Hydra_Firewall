@@ -304,7 +304,9 @@ class Ipv6TcpForwardingEngine(
         var registeredSession: TcpSession? = null
         try {
             val resolution = uidResolver.resolve(key, currentNetwork)
-            if (resolution.uid == android.os.Process.INVALID_UID) {
+            if (resolution.uid == android.os.Process.INVALID_UID &&
+                !ruleEngine.allowsUnidentified(key.dstAddr, currentNetwork)
+            ) {
                 // Android 7 may publish the new socket in /proc/net slightly after
                 // the SYN reaches the TUN. Drop it and let the app retransmit while
                 // UID attribution recovers; do not turn a transient miss into an RST.

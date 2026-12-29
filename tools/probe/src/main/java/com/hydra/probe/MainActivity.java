@@ -19,8 +19,10 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         final String token = getIntent().getStringExtra("token");
         final String domain = getIntent().getStringExtra("dns");
+        final String extra = getIntent().getStringExtra("server");
+        final String server = extra == null ? "8.8.8.8" : extra;
         new Thread(() -> {
-            String result = domain == null ? tcp() : dns(domain);
+            String result = domain == null ? tcp() : dns(domain, server);
             Log.i("HydraProbe", "RESULT " + token + " " + result);
         }).start();
     }
@@ -36,7 +38,7 @@ public class MainActivity extends Activity {
     }
 
     /** Sends one raw A query over UDP from this app's own UID. */
-    private String dns(String domain) {
+    private String dns(String domain, String server) {
         try (DatagramSocket socket = new DatagramSocket()) {
             ByteArrayOutputStream query = new ByteArrayOutputStream();
             query.write(new byte[] {0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0});
@@ -47,7 +49,7 @@ public class MainActivity extends Activity {
             query.write(new byte[] {0, 0, 1, 0, 1});
             byte[] data = query.toByteArray();
             socket.setSoTimeout(8000);
-            socket.send(new DatagramPacket(data, data.length, InetAddress.getByName("8.8.8.8"), 53));
+            socket.send(new DatagramPacket(data, data.length, InetAddress.getByName(server), 53));
             byte[] reply = new byte[1500];
             DatagramPacket packet = new DatagramPacket(reply, reply.length);
             socket.receive(packet);

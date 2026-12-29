@@ -271,6 +271,10 @@ class RuleEngine(private val store: RuleStore, context: Context) {
      * honoured before the precheck rejects that UID. Global block, user IP blocks
      * and threat matches still win.
      */
+    /** True when the user allowed this destination IP for flows Android cannot attribute. */
+    fun allowsUnidentified(destination: InetAddress, network: NetworkKind): Boolean =
+        unidentifiedIpException(Process.INVALID_UID, destination, network) != null
+
     private fun unidentifiedIpException(uid: Int, destination: InetAddress?, network: NetworkKind): Evaluation? {
         if (uid != Process.INVALID_UID || store.globalBlockAll) return null
         val host = destination?.hostAddress?.substringBefore('%').orEmpty()

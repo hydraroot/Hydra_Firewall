@@ -319,7 +319,9 @@ class FirewallVpnService : VpnService() {
         ServiceTamperMonitor.clearIntentionalFlag()
         if (::quarantineManager.isInitialized) quarantineManager.syncOnStartup(this)
 
-        val physicalIpv6 = hasUsablePhysicalIpv6() || ruleStore.blockIpv6
+        val testIpv6 = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+            java.io.File(filesDir, "test_force_ipv6").exists()
+        val physicalIpv6 = hasUsablePhysicalIpv6() || ruleStore.blockIpv6 || testIpv6
         val builder = Builder()
             .setSession(com.hydra.firewall.BuildConfig.BUILD_LABEL)
             .addAddress(VPN_ADDRESS, VPN_PREFIX_LENGTH)

@@ -13,7 +13,7 @@ die() { report "ERROR: $1"; finish 1; }
 probe() {  # optional arg: domain for a DNS query; prints the probe result
   local token="t$RANDOM$RANDOM" line
   adb shell am force-stop $PROBE
-  adb shell am start -W -n $PROBE/.MainActivity --es token "$token" ${1:+--es dns "$1"} >/dev/null
+  adb shell am start -W -n $PROBE/.MainActivity --es token "$token" ${1:+--es dns "$1"} ${2:+--es server "$2"} >/dev/null
   for _ in $(seq 1 30); do
     line=$(adb logcat -d -s HydraProbe:I | grep "RESULT $token" | tail -1)
     if [ -n "$line" ]; then echo "$line" | awk '{print $NF}' | tr -d '\r'; return; fi
@@ -117,6 +117,18 @@ start_vpn || die "VPN did not restart"
 sleep 10  # the blocklist loads in the background
 check "allowed app resolves a normal domain" RESOLVED "$(probe $GOOD)"
 check "allowed app: ad domain is blocked" BLOCKED "$(probe $AD)"
+
+# IPv6: DNS over an IPv6 resolver. Blocked answers are built by Hydra, so no IPv6 uplink is needed.
+V6=2001:4860:4860::8888
+adb shell "run-as $APP sh -c 'mkdir -p files && touch files/test_force_ipv6'" || die "could not enable IPv6 test mode"
+set_rule true
+start_vpn || die "VPN did not restart for IPv6"
+sleep 10
+check "IPv6: allowed app, ad domain is blocked" BLOCKED "$(probe $AD $V6)"
+check "IPv6: allowed app resolves a normal domain" RESOLVED "$(probe $GOOD $V6)"
+set_rule false
+start_vpn || die "VPN did not restart for IPv6"
+check "IPv6: blocked app gets no DNS answer" NORESPONSE "$(probe $AD $V6)"
 
 check "no Hydra crash during the run" OK "$(no_crash)"
 
