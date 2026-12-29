@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.14.0] - 2026-12-28
+
+### Fixed
+- IP allow now works for TCP connections from unidentified apps.
+- Importing a configuration that relaxes protection now requires acceptance.
+
+### Tests
+- IPv6 DNS emulator tests.
+
 ## [3.13.1] - 2026-12-28
 
 ### Fixed
