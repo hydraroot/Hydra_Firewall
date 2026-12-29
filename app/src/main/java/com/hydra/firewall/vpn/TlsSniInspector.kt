@@ -18,7 +18,7 @@ object TlsSniInspector {
      * ClientHello (extensión padding) para pasar el tope y que no se leyera el SNI; con este valor se cubre
      * cualquier ClientHello que viaje en un solo registro.
      */
-    private const val MAX_BUFFER = 16 * 1024 + 5
+    private const val MAX_BUFFER = 68 * 1024 // room for a ClientHello split over many records
 
     class Accumulator {
         val buffer = ByteArrayOutputStream(512)

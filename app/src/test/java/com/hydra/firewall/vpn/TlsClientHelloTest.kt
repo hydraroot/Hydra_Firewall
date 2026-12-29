@@ -85,4 +85,15 @@ class TlsClientHelloTest {
         val info = TlsClientHello.tryParse(raw)
         assertTrue(info == null || info.sni == null)
     }
+
+    @Test
+    fun sniSplitOverSeveralRecordsIsStillRead() {
+        val raw = WireBuilders.clientHello()
+        val body = raw.copyOfRange(5, raw.size)
+        val split = body.toList().chunked(16).fold(ByteArray(0)) { acc, part ->
+            acc + byteArrayOf(0x16, 0x03, 0x01, 0, part.size.toByte()) + part.toByteArray()
+        }
+        assertEquals("example.com", TlsClientHello.tryParse(split)!!.sni)
+        assertNull(TlsClientHello.tryParse(split.copyOf(split.size - 1)))
+    }
 }

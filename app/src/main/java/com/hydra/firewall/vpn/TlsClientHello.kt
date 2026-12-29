@@ -34,7 +34,7 @@ object TlsClientHello {
      * Throws nothing: any malformed input results in null so callers never
      * need a try/catch around normal traffic that simply isn't TLS.
      */
-    fun tryParse(buf: ByteArray): Info? = runCatching { parseInternal(buf) }.getOrNull()
+    fun tryParse(buf: ByteArray): Info? = runCatching { parseInternal(joinHandshakeRecords(buf)) }.getOrNull()
 
     /** Cheap upfront check so callers can bail out fast on obviously non-TLS traffic. */
     fun looksLikeTlsRecord(buf: ByteArray): Boolean {
@@ -43,6 +43,39 @@ object TlsClientHello {
         val major = buf[1].toInt() and 0xFF
         val minor = buf[2].toInt() and 0xFF
         return contentType == CONTENT_TYPE_HANDSHAKE && major == 0x03 && minor in 0x00..0x04
+    }
+
+    /**
+     * A ClientHello may be split over several handshake records, which servers accept. Joins them
+     * into one so splitting cannot hide the SNI. Returns [buf] unchanged when nothing needs joining.
+     */
+    private fun joinHandshakeRecords(buf: ByteArray): ByteArray {
+        fun u8(i: Int) = buf[i].toInt() and 0xFF
+        fun isHandshake(at: Int) = at + 5 <= buf.size && u8(at) == CONTENT_TYPE_HANDSHAKE && u8(at + 1) == 0x03
+        fun recordLength(at: Int) = (u8(at + 3) shl 8) or u8(at + 4)
+        if (!isHandshake(0) || 5 + recordLength(0) > buf.size) return buf
+
+        val body = java.io.ByteArrayOutputStream()
+        var offset = 0
+        var records = 0
+        while (isHandshake(offset) && offset + 5 + recordLength(offset) <= buf.size) {
+            body.write(buf, offset + 5, recordLength(offset))
+            offset += 5 + recordLength(offset)
+            records++
+            val joined = body.toByteArray()
+            if (joined.size >= 4) {
+                val needed = 4 + (((joined[1].toInt() and 0xFF) shl 16) or
+                    ((joined[2].toInt() and 0xFF) shl 8) or (joined[3].toInt() and 0xFF))
+                if (joined.size >= needed) {
+                    if (records == 1 || joined.size > 0xFFFF) return buf
+                    return byteArrayOf(
+                        CONTENT_TYPE_HANDSHAKE.toByte(), 0x03, 0x01,
+                        (joined.size ushr 8).toByte(), joined.size.toByte()
+                    ) + joined
+                }
+            }
+        }
+        return buf
     }
 
     private fun parseInternal(buf: ByteArray): Info? {
