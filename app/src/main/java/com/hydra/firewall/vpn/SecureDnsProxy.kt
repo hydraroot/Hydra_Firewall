@@ -11,7 +11,10 @@ import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URL
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentLinkedDeque
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLSocket
@@ -29,52 +32,78 @@ class SecureDnsProxy(private val service: VpnService) {
         private const val CONNECT_TIMEOUT_MS = 5000
         private const val READ_TIMEOUT_MS = 7000
         private const val MAX_RESPONSE = 65535
+        private const val WORKERS = 4
+        private const val MAX_PENDING = 128
+        private const val IDLE_REUSE_MS = 10_000L
+        private const val REUSED_READ_TIMEOUT_MS = 2500
+        private const val SKIP_FAILED_PRIMARY_MS = 5 * 60_000L
     }
 
     private val ruleStore = RuleStore(service)
-    private val executor = Executors.newFixedThreadPool(2)
+    // Bounded: during an outage queries fail fast instead of piling up.
+    private val executor = ThreadPoolExecutor(
+        WORKERS, WORKERS, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue<Runnable>(MAX_PENDING)
+    )
+
+    /** An open DoT connection waiting to be reused. */
+    private class Idle(val key: String, val socket: SSLSocket, val since: Long)
+    private val idle = ConcurrentLinkedDeque<Idle>()
+
+    /** Set when the primary transport failed and the other one worked. */
+    @Volatile private var skipPrimaryKey: String? = null
+    @Volatile private var skipPrimaryUntil = 0L
 
     fun query(query: ByteArray, callback: (ByteArray?) -> Unit) {
         if (query.isEmpty()) { callback(null); return }
-        executor.execute {
-            val response = try {
-                val config = ruleStore.activeDnsProviderConfig()
-                validateProviderConfiguration(config)
-                try {
-                    when (ruleStore.dnsTransport) {
-                        DnsTransport.DOT -> queryDoT(config, query)
-                        DnsTransport.DOH -> queryDoH(config, query)
-                    }
-                } catch (primary: Exception) {
-                    val fallback = when (ruleStore.dnsTransport) {
-                        DnsTransport.DOT -> config.dohUrl
-                            ?.takeIf { it.startsWith("https://", ignoreCase = true) }
-                            ?.let { runCatching { queryDoH(config, query) }.getOrNull() }
-                        DnsTransport.DOH -> if (config.ipv4.isNotEmpty() || config.ipv6.isNotEmpty()) {
-                            runCatching { queryDoT(config, query) }.getOrNull()
-                        } else null
-                    }
-                    if (fallback != null) {
-                        DiagnosticLogger.logServiceEvent(
-                            "SECURE_DNS FALLBACK primary=${ruleStore.dnsTransport.name} error=${primary.javaClass.simpleName}:${primary.message ?: ""}"
-                        )
-                        fallback
-                    } else {
-                        DiagnosticLogger.logServiceEvent(
-                            "SECURE_DNS FAILED transport=${ruleStore.dnsTransport.name} error=${primary.javaClass.simpleName}:${primary.message ?: ""}"
-                        )
-                        null
-                    }
-                }
-            } catch (e: Exception) {
-                DiagnosticLogger.logServiceEvent(
-                    "SECURE_DNS FAILED setup error=${e.javaClass.simpleName}:${e.message ?: ""}"
-                )
-                null
-            }
-            callback(response)
+        try {
+            executor.execute { callback(resolve(query)) }
+        } catch (_: RejectedExecutionException) {
+            DiagnosticLogger.logServiceEvent("SECURE_DNS FAILED queue_full")
+            callback(null)
         }
     }
+
+    private fun resolve(query: ByteArray): ByteArray? = try {
+        val config = ruleStore.activeDnsProviderConfig()
+        validateProviderConfiguration(config)
+        val primary = ruleStore.dnsTransport
+        val secondary = if (primary == DnsTransport.DOT) DnsTransport.DOH else DnsTransport.DOT
+        val key = "${primary.name}|${config.tlsHostname}"
+        // Both transports are encrypted; only the order changes while the primary is failing.
+        val skipping = skipPrimaryKey == key && System.currentTimeMillis() < skipPrimaryUntil
+        val order = if (skipping) listOf(secondary, primary) else listOf(primary, secondary)
+        var response: ByteArray? = null
+        var error: Exception? = null
+        for (transport in order) {
+            if (!supports(config, transport)) continue
+            try {
+                response = if (transport == DnsTransport.DOT) queryDoT(config, query) else queryDoH(config, query)
+                if (transport == primary) {
+                    skipPrimaryKey = null
+                } else if (!skipping && error != null) {
+                    skipPrimaryKey = key
+                    skipPrimaryUntil = System.currentTimeMillis() + SKIP_FAILED_PRIMARY_MS
+                    DiagnosticLogger.logServiceEvent("SECURE_DNS FALLBACK primary=${primary.name} error=${error.javaClass.simpleName}")
+                }
+                break
+            } catch (e: Exception) {
+                error = e
+            }
+        }
+        if (response == null) {
+            DiagnosticLogger.logServiceEvent(
+                "SECURE_DNS FAILED transport=${primary.name} error=${error?.javaClass?.simpleName}:${error?.message ?: ""}"
+            )
+        }
+        response
+    } catch (e: Exception) {
+        DiagnosticLogger.logServiceEvent("SECURE_DNS FAILED setup error=${e.javaClass.simpleName}:${e.message ?: ""}")
+        null
+    }
+
+    private fun supports(config: DnsProviderConfig, transport: DnsTransport): Boolean =
+        if (transport == DnsTransport.DOT) config.ipv4.isNotEmpty() || config.ipv6.isNotEmpty()
+        else config.dohUrl?.startsWith("https://", ignoreCase = true) == true
 
     private fun validateProviderConfiguration(config: DnsProviderConfig) {
         val securityIps = setOf("1.1.1.2", "1.0.0.2", "2606:4700:4700::1112", "2606:4700:4700::1002")
@@ -89,58 +118,82 @@ class SecureDnsProxy(private val service: VpnService) {
     private fun queryDoT(config: DnsProviderConfig, query: ByteArray): ByteArray {
         val addresses = config.ipv4 + config.ipv6
         if (addresses.isEmpty()) throw IllegalStateException("No encrypted DNS endpoint configured")
+        // A new network invalidates old connections, so the key includes it.
+        val key = "${config.tlsHostname}|${addresses.joinToString()}|${physicalNetworks().joinToString()}"
+
+        while (true) {
+            val candidate = idle.pollFirst() ?: break
+            if (candidate.key != key || System.currentTimeMillis() - candidate.since > IDLE_REUSE_MS) {
+                runCatching { candidate.socket.close() }
+                continue
+            }
+            try {
+                candidate.socket.soTimeout = REUSED_READ_TIMEOUT_MS
+                val response = exchange(candidate.socket, query)
+                idle.addFirst(Idle(key, candidate.socket, System.currentTimeMillis()))
+                return response
+            } catch (_: Exception) {
+                // The server closed it; fall through to a fresh connection.
+                runCatching { candidate.socket.close() }
+            }
+        }
+
         var last: Exception? = null
         for (ip in addresses) {
+            var socket: SSLSocket? = null
             try {
-                return queryDoTEndpoint(ip, config.tlsHostname, query)
+                socket = openDoT(ip, config.tlsHostname)
+                val response = exchange(socket, query)
+                idle.addFirst(Idle(key, socket, System.currentTimeMillis()))
+                return response
             } catch (e: Exception) {
+                runCatching { socket?.close() }
                 last = e
             }
         }
         throw last ?: IllegalStateException("No DoT endpoint")
     }
 
-    private fun queryDoTEndpoint(ip: String, tlsHostname: String, query: ByteArray): ByteArray {
+    private fun openDoT(ip: String, tlsHostname: String): SSLSocket {
         val raw = openProtectedPhysicalSocket(ip, 853)
         try {
             raw.soTimeout = READ_TIMEOUT_MS
-            DiagnosticLogger.logServiceEvent("SECURE_DNS DOT_CONNECTED ip=$ip host=$tlsHostname")
-            val factory = LegacyTlsTrust.socketFactory(service)
-            val ssl = factory.createSocket(raw, tlsHostname, 853, true) as SSLSocket
-            try {
-                val params = ssl.sslParameters
-                params.endpointIdentificationAlgorithm = "HTTPS"
-                if (android.os.Build.VERSION.SDK_INT >= 24) {
-                    params.serverNames = listOf(javax.net.ssl.SNIHostName(tlsHostname))
-                }
-                // Android 7: keep encrypted DNS on the modern TLS version that
-                // the provider supports, avoiding legacy protocol negotiation.
-                runCatching { params.protocols = arrayOf("TLSv1.2") }
-                ssl.sslParameters = params
-                DiagnosticLogger.logServiceEvent("SECURE_DNS DOT_HANDSHAKE_BEGIN ip=$ip host=$tlsHostname")
-                ssl.startHandshake()
-                DiagnosticLogger.logServiceEvent("SECURE_DNS DOT_HANDSHAKE_OK ip=$ip host=$tlsHostname")
-
-                val out = DataOutputStream(ssl.outputStream)
-                out.writeShort(query.size)
-                out.write(query)
-                out.flush()
-                DiagnosticLogger.logServiceEvent("SECURE_DNS DOT_QUERY_SENT ip=$ip bytes=${query.size}")
-
-                val input = DataInputStream(ssl.inputStream)
-                val len = input.readUnsignedShort()
-                if (len <= 0 || len > MAX_RESPONSE) throw IllegalStateException("Invalid DoT response length=$len")
-                val response = ByteArray(len)
-                input.readFully(response)
-                if (!DnsMessageValidator.isResponse(response)) throw IllegalStateException("Malformed DoT response")
-                DiagnosticLogger.logServiceEvent("SECURE_DNS DOT_RESPONSE_OK ip=$ip bytes=${response.size}")
-                return response
-            } finally {
-                runCatching { ssl.close() }
+            val ssl = LegacyTlsTrust.socketFactory(service).createSocket(raw, tlsHostname, 853, true) as SSLSocket
+            val params = ssl.sslParameters
+            params.endpointIdentificationAlgorithm = "HTTPS"
+            if (android.os.Build.VERSION.SDK_INT >= 24) {
+                params.serverNames = listOf(javax.net.ssl.SNIHostName(tlsHostname))
             }
-        } finally {
+            // Android 7: keep encrypted DNS on the modern TLS version that
+            // the provider supports, avoiding legacy protocol negotiation.
+            runCatching { params.protocols = arrayOf("TLSv1.2") }
+            ssl.sslParameters = params
+            ssl.startHandshake()
+            DiagnosticLogger.logServiceEvent("SECURE_DNS DOT_HANDSHAKE_OK ip=$ip host=$tlsHostname")
+            return ssl
+        } catch (e: Exception) {
             runCatching { raw.close() }
+            throw e
         }
+    }
+
+    private fun exchange(socket: SSLSocket, query: ByteArray): ByteArray {
+        // One write, so length and message travel in the same TLS record.
+        val frame = ByteArrayOutputStream(query.size + 2)
+        DataOutputStream(frame).apply { writeShort(query.size); write(query) }
+        socket.outputStream.write(frame.toByteArray())
+        socket.outputStream.flush()
+        val input = DataInputStream(socket.inputStream)
+        val length = input.readUnsignedShort()
+        if (length <= 0 || length > MAX_RESPONSE) throw IllegalStateException("Invalid DoT response length=$length")
+        val response = ByteArray(length)
+        input.readFully(response)
+        if (!DnsMessageValidator.isResponse(response)) throw IllegalStateException("Malformed DoT response")
+        // On a reused connection the answer must belong to this query.
+        if (query.size < 2 || response[0] != query[0] || response[1] != query[1]) {
+            throw IllegalStateException("DoT response id mismatch")
+        }
+        return response
     }
 
     private fun queryDoH(config: DnsProviderConfig, query: ByteArray): ByteArray {
@@ -441,5 +494,9 @@ class SecureDnsProxy(private val service: VpnService) {
     fun shutdown() {
         executor.shutdownNow()
         runCatching { executor.awaitTermination(1, TimeUnit.SECONDS) }
+        while (true) {
+            val connection = idle.pollFirst() ?: break
+            runCatching { connection.socket.close() }
+        }
     }
 }
