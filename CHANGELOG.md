@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.14.2] - 2026-12-29
+
+### Changed
+- Encrypted DNS reuses connections, remembers a failing transport and limits the query queue.
+
 ## [3.14.1] - 2026-12-28
 
 ### Security
