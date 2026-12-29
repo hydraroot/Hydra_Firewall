@@ -306,4 +306,13 @@ class ConfigPortabilityTest {
         assertEquals("UDP", (list[0] as Map<*, *>)["protocol"])
         assertEquals("[]", CP.stripWildcardAllow("no es json"))
     }
+
+    @Test
+    fun relaxingValuesNeedAcceptance() {
+        assertTrue(CP.weakensProtection(CP.PREF_DOMAIN_BLOCK, CP.KEY_DOMAIN_BLOCK_ENABLED, false))
+        assertTrue(CP.weakensProtection(CP.PREF_COMPAT, "mode_com.example", "EXCLUDED"))
+        assertTrue(CP.weakensProtection(CP.PREF_CUSTOM_DOMAINS, "rules", "[{\"domain\":\"a.com\",\"action\":\"ALLOW\"}]"))
+        assertFalse(CP.weakensProtection(CP.PREF_DOMAIN_BLOCK, CP.KEY_DOMAIN_BLOCK_ENABLED, true))
+        assertFalse(CP.weakensProtection(CP.PREF_CUSTOM_DOMAINS, "rules", "[{\"domain\":\"a.com\",\"action\":\"BLOCK\"}]"))
+    }
 }

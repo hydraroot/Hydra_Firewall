@@ -82,6 +82,20 @@ object ConfigPortability {
         }
     }
 
+    /**
+     * Values that relax protection outside [SENSITIVE_KEYS]: blocklist off, apps excluded or
+     * unfiltered, and allowed domains. They also need explicit acceptance.
+     */
+    internal fun weakensProtection(pref: String, key: String, value: Any?): Boolean = when (pref) {
+        PREF_DOMAIN_BLOCK -> key == KEY_DOMAIN_BLOCK_ENABLED && value == false
+        PREF_COMPAT -> (key.startsWith("mode_") && value != "NORMAL") ||
+            (key.startsWith("protected_compat_") && value == true)
+        PREF_CUSTOM_DOMAINS -> value is String &&
+            runCatching { MiniJson.parse(value) as? List<*> }.getOrNull()
+                ?.any { (it as? Map<*, *>)?.get("action") == "ALLOW" } == true
+        else -> false
+    }
+
     private fun sanitizeBlockedIps(v: Set<*>): Set<String> =
         v.mapNotNull { it as? String }.filter { BLOCKED_IP.matches(it) }.toSet()
 
@@ -402,7 +416,9 @@ object ConfigPortability {
                 if (!isValidSensitive(pref, key, value)) { ignored += "$pref/$key"; continue }
                 val finalValue = if (pref == PREF_IPS && key == KEY_BLOCKED_IPS) sanitizeBlockedIps(value as Set<*>) else value
                 putKey(pref, key, finalValue)
-                if (SENSITIVE_KEYS[pref]?.contains(key) == true) sensitive += "$pref/$key"
+                if (SENSITIVE_KEYS[pref]?.contains(key) == true || weakensProtection(pref, key, finalValue)) {
+                    sensitive += "$pref/$key"
+                }
                 globalCount++
             }
         }
@@ -466,6 +482,7 @@ object ConfigPortability {
             for (pkg in pkgs) resolve(pkg)?.let { uids += it.toString() }
             putKey(PREF_APP_PREFS, KEY_ESSENTIAL_UIDS, uids.toSet())
             essentialCount = uids.size
+            if (uids.isNotEmpty()) sensitive += "$PREF_APP_PREFS/$KEY_ESSENTIAL_UIDS"
         }
 
         return ImportPlan(

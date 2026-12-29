@@ -289,7 +289,7 @@ fun ConfigTransferCard(context: Context = LocalContext.current, english: Boolean
                                 "Settings that change your security level (NOT applied unless you tick the box):"),
                             style = MaterialTheme.typography.titleSmall
                         )
-                        r.sensitiveKeys.take(20).forEach { Text("• " + it.substringAfter('/'), style = MaterialTheme.typography.bodySmall) }
+                        r.sensitiveKeys.take(20).forEach { Text("• " + sensitiveLabel(it.substringAfter('/'), AppSettings(context).language.isEnglish()), style = MaterialTheme.typography.bodySmall) }
                         if (r.sensitiveKeys.size > 20) Text("… +${r.sensitiveKeys.size - 20}", style = MaterialTheme.typography.bodySmall)
                         if (r.wildcardAllowRules > 0) Text(
                             t("• ${r.wildcardAllowRules} regla(s) avanzada(s) que PERMITEN puertos a todas las apps",
@@ -331,4 +331,12 @@ fun ConfigTransferCard(context: Context = LocalContext.current, english: Boolean
             dismissButton = { TextButton(onClick = { pending = null; includeSensitive = false }) { Text(t("Cancelar", "Cancel")) } }
         )
     }
+}
+
+private fun sensitiveLabel(key: String, english: Boolean): String = when {
+    key == "domain_block_enabled" -> if (english) "Turns the domain blocklist off" else "Apaga la lista de dominios"
+    key == "essential_uids" -> if (english) "Apps that skip filters (Essential)" else "Apps que saltean filtros (Esencial)"
+    key == "rules" -> if (english) "Allows domains" else "Permite dominios"
+    key.startsWith("mode_") -> (if (english) "Relaxes protection for " else "Afloja la protección de ") + key.removePrefix("mode_")
+    else -> key
 }
