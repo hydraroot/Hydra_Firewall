@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.13.1] - 2026-12-28
+
+### Fixed
+- Security rows now open their own settings instead of jumping to Settings.
+
 ## [3.13.0] - 2026-12-27
 
 ### Changed
