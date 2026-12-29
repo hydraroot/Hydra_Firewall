@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.14.1] - 2026-12-28
+
+### Security
+- SNI filtering now reads a ClientHello split over several TLS records.
+
 ## [3.14.0] - 2026-12-28
 
 ### Fixed
